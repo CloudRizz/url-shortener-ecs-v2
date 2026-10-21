@@ -33,8 +33,9 @@ type ClickEvent struct {
 	Timestamp string `json:"timestamp"`
 }
 
-// Store the event payload and receipt handle for SQS acknowledgement
+// Store the message ID, payload and acknowledgement handle
 type SQSMessage struct {
+    MessageID     string
     Body          string
     ReceiptHandle string
 }
@@ -120,6 +121,12 @@ func migrate() {
 			clicked_at TIMESTAMP NOT NULL,
 			processed_at TIMESTAMP DEFAULT NOW()
 		)`,
+		// Add an SQS message ID without deleting existing click data
+		`ALTER TABLE click_events ADD COLUMN IF NOT EXISTS message_id TEXT`,
+
+		// Prevent the same SQS message from being recorded twice
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_click_events_message_id
+		ON click_events(message_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_click_events_short_code ON click_events(short_code)`,
 		`CREATE INDEX IF NOT EXISTS idx_click_events_clicked_at ON click_events(clicked_at)`,
 		`CREATE TABLE IF NOT EXISTS click_stats_hourly (
@@ -149,7 +156,7 @@ func pollSQS(ctx context.Context, queueURL string) {
 			messages := receiveSQSMessages(ctx, queueURL)
 		for _, msg := range messages {
 			// Process the message body before acknowledging it
-			if err := processClickEvent(msg.Body); err != nil {
+			if err := processClickEvent(msg.MessageID, msg.Body); err != nil {
 				log.Printf("Failed to process event: %v", err)
 				continue
 			}
@@ -183,18 +190,25 @@ func receiveSQSMessages(ctx context.Context, queueURL string) []SQSMessage {
         return nil
     }
 
-    // Preserve the receipt handle for deletion after processing
-    messages := make([]SQSMessage, 0, len(result.Messages))
-    for _, message := range result.Messages {
-        if message.Body == nil || message.ReceiptHandle == nil {
-            continue
-        }
+	// Preserve message details for processing and SQS acknowledgement
+	messages := make([]SQSMessage, 0, len(result.Messages))
 
-        messages = append(messages, SQSMessage{
-            Body:          *message.Body,
-            ReceiptHandle: *message.ReceiptHandle,
-        })
-    }
+	for _, message := range result.Messages {
+
+		// Skip messages missing required fields
+		if message.MessageId == nil ||
+			message.Body == nil ||
+			message.ReceiptHandle == nil {
+			log.Println("Skipping incomplete SQS message")
+			continue
+		}
+
+		messages = append(messages, SQSMessage{
+			MessageID:     *message.MessageId,
+			Body:          *message.Body,
+			ReceiptHandle: *message.ReceiptHandle,
+		})
+	}
 
     return messages
 }
@@ -209,38 +223,63 @@ func deleteSQSMessage(ctx context.Context, queueURL, receiptHandle string) error
     return err
 }
 
-func processClickEvent(raw string) error {
-	var event ClickEvent
-	if err := json.Unmarshal([]byte(raw), &event); err != nil {
-		return err
-	}
+func processClickEvent(messageID, raw string) error {
+    var event ClickEvent
+    if err := json.Unmarshal([]byte(raw), &event); err != nil {
+        return err
+    }
 
-	clickedAt, err := time.Parse(time.RFC3339, event.Timestamp)
-	if err != nil {
-		clickedAt = time.Now().UTC()
-	}
+    clickedAt, err := time.Parse(time.RFC3339, event.Timestamp)
+    if err != nil {
+        clickedAt = time.Now().UTC()
+    }
 
-	// Insert raw click event
-	_, err = db.Exec(
-		`INSERT INTO click_events (short_code, ip_address, user_agent, referer, clicked_at)
-		 VALUES ($1, $2, $3, $4, $5)`,
-		event.ShortCode, event.IP, event.UserAgent, event.Referer, clickedAt,
-	)
-	if err != nil {
-		return err
-	}
+    // Begin a transaction so both database updates succeed or fail together
+    tx, err := db.BeginTx(context.Background(), nil)
+    if err != nil {
+        return err
+    }
+    defer tx.Rollback()
 
-	// Update hourly aggregation
-	hour := clickedAt.Truncate(time.Hour)
-	_, err = db.Exec(
-		`INSERT INTO click_stats_hourly (short_code, hour, clicks, unique_ips)
-		 VALUES ($1, $2, 1, 1)
-		 ON CONFLICT (short_code, hour)
-		 DO UPDATE SET clicks = click_stats_hourly.clicks + 1`,
-		event.ShortCode, hour,
-	)
+    // Insert only if this SQS message has not already been processed
+    result, err := tx.Exec(
+        `INSERT INTO click_events
+            (message_id, short_code, ip_address, user_agent, referer, clicked_at)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (message_id) DO NOTHING`,
+        messageID, event.ShortCode, event.IP,
+        event.UserAgent, event.Referer, clickedAt,
+    )
+    if err != nil {
+        return err
+    }
 
-	return err
+    rows, err := result.RowsAffected()
+    if err != nil {
+        return err
+    }
+
+    // Already processed: commit without incrementing analytics again
+    if rows == 0 {
+        log.Printf("Duplicate SQS message skipped: %s", messageID)
+        return tx.Commit()
+    }
+
+    // Update hourly analytics in the same transaction
+    hour := clickedAt.Truncate(time.Hour)
+    _, err = tx.Exec(
+        `INSERT INTO click_stats_hourly (short_code, hour, clicks, unique_ips)
+         VALUES ($1, $2, 1, 1)
+         ON CONFLICT (short_code, hour)
+         DO UPDATE SET clicks = click_stats_hourly.clicks + 1`,
+        event.ShortCode, hour,
+    )
+    if err != nil {
+        return err
+    }
+
+    // Persist both updates together
+    return tx.Commit()
 }
 
 func getEnv(key, fallback string) string {
