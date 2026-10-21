@@ -15,7 +15,7 @@ services:
     ports:
       - "6379:6379"
 
-    # Emulate Amazon SQS locally without using AWS resources
+  # Emulate Amazon SQS locally without using AWS resources
   localstack:
     image: localstack/localstack:4.8.1
     environment:
@@ -27,6 +27,10 @@ services:
       # Expose the LocalStack gateway to the host
       - "127.0.0.1:4566:4566"
 
+    # Automatically provision SQS queues on startup
+    volumes:
+      - ./infra/localstack/init:/etc/localstack/init/ready.d:ro
+
   api:
     build: ./app
     ports:
@@ -34,7 +38,7 @@ services:
     environment:
       DATABASE_URL: postgresql://app:localdev@postgres:5432/shortener
       REDIS_URL: redis://redis:6379
-      
+
       # Configure the SQS queue used for click analytics
       SQS_QUEUE_URL: http://localstack:4566/000000000000/click-events
 
