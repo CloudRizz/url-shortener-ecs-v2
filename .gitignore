@@ -1,9 +1,95 @@
-.env
-.DS_Store
 
+# ==========================================================
+# URL Shortener - CoderCo ECS Project v2
+# ==========================================================
+
+# Operating system
+.DS_Store
+Thumbs.db
+*~
+
+# IDEs and editors
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+credentials.json
+
+# Python
 __pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
 .venv/
-*.pyc
-*.out
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Go
+*.test
+*.prof
+coverage.out
+vendor/
+
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfplan.*
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+!*.auto.tfvars.example
+.terraform.tfvars.lock.info
+
+# Terraform plan outputs
 .plan
-terraform.tfstate*
+*.tfplan
+
+# AWS local credentials
+.aws/
+.aws-sam/
+
+# Docker and local development
+docker-compose.override.yml
+compose.override.yml
+localstack-data/
+
+# Logs and temporary files
+*.log
+tmp/
+temp/
+.cache/
+*.out
+
+# Local database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Documentation scratch files
+docs/drafts/

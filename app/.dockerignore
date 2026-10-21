@@ -1,0 +1,31 @@
+
+# Python generated files
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local environments
+.venv/
+venv/
+.env
+.env.*
+
+# Git and IDE files
+.git/
+.gitignore
+.vscode/
+.idea/
+
+# Tests (not needed in runtime image)
+tests/
+
+# Documentation
+README.md
+*.md
+
+# Temporary files
+*.log
+*.tmp
