@@ -12,9 +12,18 @@ import (
 	"time"
 
 	_ "github.com/lib/pq"
+
+	// Load AWS credentials, region and SDK configuration
+	"github.com/aws/aws-sdk-go-v2/config"
+
+	// Create an Amazon SQS client
+	"github.com/aws/aws-sdk-go-v2/service/sqs"
 )
 
 var db *sql.DB
+
+// Reuse one SQS client for the lifetime of the worker
+var sqsClient *sqs.Client
 
 type ClickEvent struct {
 	ShortCode string `json:"short_code"`
@@ -22,6 +31,12 @@ type ClickEvent struct {
 	UserAgent string `json:"user_agent"`
 	Referer   string `json:"referer"`
 	Timestamp string `json:"timestamp"`
+}
+
+// Store the event payload and receipt handle for SQS acknowledgement
+type SQSMessage struct {
+    Body          string
+    ReceiptHandle string
 }
 
 func main() {
@@ -47,6 +62,19 @@ func main() {
 	if sqsQueue == "" {
 		log.Fatal("SQS_QUEUE_URL is required")
 	}
+
+	// Load AWS configuration from environment variables or the ECS task role
+	awsConfig, err := config.LoadDefaultConfig(context.Background())
+	if err != nil {
+		log.Fatalf("Failed to load AWS configuration: %v", err)
+	}
+
+	// Use LocalStack locally and the default AWS endpoint in production
+	sqsClient = sqs.NewFromConfig(awsConfig, func(options *sqs.Options) {
+		if endpoint := os.Getenv("AWS_ENDPOINT_URL"); endpoint != "" {
+			options.BaseEndpoint = &endpoint
+		}
+	})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -117,15 +145,24 @@ func pollSQS(ctx context.Context, queueURL string) {
 			log.Println("Worker stopped")
 			return
 		default:
-			messages := receiveSQSMessages(queueURL)
-			for _, msg := range messages {
-				if err := processClickEvent(msg); err != nil {
-					log.Printf("Failed to process event: %v", err)
-					continue
-				}
-				// Delete message from queue after successful processing
-				log.Printf("Processed click event: %s", msg)
+			// Pass the context so long polling stops during shutdown
+			messages := receiveSQSMessages(ctx, queueURL)
+		for _, msg := range messages {
+			// Process the message body before acknowledging it
+			if err := processClickEvent(msg.Body); err != nil {
+				log.Printf("Failed to process event: %v", err)
+				continue
 			}
+
+			// Delete the message only after successful database processing
+			if err := deleteSQSMessage(ctx, queueURL, msg.ReceiptHandle); err != nil {
+				log.Printf("Failed to delete SQS message: %v", err)
+				continue
+			}
+
+			// Acknowledgement will be implemented in the next step
+			log.Printf("Processed click event: %s", msg.Body)
+		}
 			if len(messages) == 0 {
 				time.Sleep(5 * time.Second)
 			}
@@ -133,11 +170,43 @@ func pollSQS(ctx context.Context, queueURL string) {
 	}
 }
 
-func receiveSQSMessages(queueURL string) []string {
-	// Students implement with AWS SDK SQS ReceiveMessage
-	// Use long polling: WaitTimeSeconds = 20
-	// MaxNumberOfMessages = 10
-	return nil
+// Receive up to 10 SQS messages using long polling
+func receiveSQSMessages(ctx context.Context, queueURL string) []SQSMessage {
+    result, err := sqsClient.ReceiveMessage(ctx, &sqs.ReceiveMessageInput{
+        QueueUrl:            &queueURL,
+        MaxNumberOfMessages: 10,
+        WaitTimeSeconds:     20,
+    })
+    if err != nil {
+        // Log errors without terminating the worker
+        log.Printf("Failed to receive SQS messages: %v", err)
+        return nil
+    }
+
+    // Preserve the receipt handle for deletion after processing
+    messages := make([]SQSMessage, 0, len(result.Messages))
+    for _, message := range result.Messages {
+        if message.Body == nil || message.ReceiptHandle == nil {
+            continue
+        }
+
+        messages = append(messages, SQSMessage{
+            Body:          *message.Body,
+            ReceiptHandle: *message.ReceiptHandle,
+        })
+    }
+
+    return messages
+}
+
+// Delete an SQS message only after successful processing
+func deleteSQSMessage(ctx context.Context, queueURL, receiptHandle string) error {
+    _, err := sqsClient.DeleteMessage(ctx, &sqs.DeleteMessageInput{
+        QueueUrl:      &queueURL,
+        ReceiptHandle: &receiptHandle,
+    })
+
+    return err
 }
 
 func processClickEvent(raw string) error {

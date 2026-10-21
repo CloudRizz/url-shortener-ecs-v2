@@ -9,6 +9,8 @@ import json
 import time
 import logging
 
+import boto3
+
 logger = logging.getLogger(__name__)
 
 _sqs_client = None
@@ -24,7 +26,13 @@ def _get_sqs():
         return None
 
     import boto3
-    _sqs_client = boto3.client("sqs")
+    
+    # Use a custom endpoint locally, or AWS SQS by default
+    _sqs_client = boto3.client(
+        "sqs",
+        endpoint_url=os.environ.get("AWS_ENDPOINT_URL") or None,
+    )
+    
     return _sqs_client
 
 
