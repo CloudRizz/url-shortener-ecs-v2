@@ -57,9 +57,55 @@ FastAPI → SQS → Go Worker → PostgreSQL → Dashboard
 
 **Result:** No event loss or duplicate database records in the tested recovery scenario. Recovery required manual DLQ redrive.
 
-## 3. Next Tests
+## 3. Redis Cache Integration and Reliability
 
-- Redis caching
+**Test short code:** `959b153b`
+**Cache strategy:** Cache-aside with a 300-second TTL
+
+| Test | Result | Evidence |
+|---|---|---|
+| Cache miss and PostgreSQL fallback | PASS | [Screenshot](screenshots/redis/01-redis-cache-population.png) |
+| Cache hit and TTL verification | PASS | [Screenshot](screenshots/redis/02-redis-cache-hit.png) |
+| Redis outage and graceful fallback | PASS | [Screenshot](screenshots/redis/03-redis-failure-fallback.png) |
+| Cache invalidation and repopulation | PASS | [Screenshot](screenshots/redis/04-redis-cache-invalidation.png) |
+
+### Cache Behaviour
+
+- Redis stores URL mappings using the `url:<short_id>` key format.
+- Cache misses retrieve the destination URL from PostgreSQL.
+- Retrieved URLs are cached with a configurable TTL (default 300 seconds).
+- Cache hits resolve the URL without a database mapping lookup.
+- Every successful redirect still increments the database click counter and publishes an SQS event.
+- Saving a URL mapping invalidates its existing Redis cache entry.
+
+### Redis Failure Recovery
+
+**Scenario:** Redis was stopped while the API and PostgreSQL remained available.
+
+**Verification:**
+- API logged Redis connection failures.
+- URL resolution fell back to PostgreSQL.
+- The API continued returning HTTP 307 redirects.
+- Redis was restarted and responded successfully to `PING`.
+
+**Result:** Redis unavailability did not prevent URL redirects in the tested scenario.
+
+### Cache Invalidation
+
+**Scenario:** A stale Redis URL was inserted before submitting the original mapping again.
+
+**Verification:**
+- `POST /shorten` returned HTTP 200.
+- Redis `EXISTS` returned `0`, confirming invalidation.
+- The next redirect returned HTTP 307 with the correct destination.
+- Redis was repopulated with the correct URL.
+
+**Result:** Cache invalidation and repopulation validated.
+
+**Limitation:** Cache invalidation is best-effort. If Redis is unavailable during an update, a stale entry may remain until its TTL expires.
+
+## 4. Next Tests
+
 - CI/CD and security checks
 - Terraform validation
 - AWS ECS deployment and monitoring
