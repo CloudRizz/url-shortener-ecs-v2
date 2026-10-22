@@ -1,50 +1,54 @@
-# URL Shortener ECS V2 — Test Evidence
+# URL Shortener ECS V2 — Testing
 
-## Test Environment
+**Environment:** Local Docker Compose + LocalStack
+**Date:** 22 October 2026
 
-**Date:** 22 October 2026  
-**Environment:** Local Docker Compose  
-**Services:** FastAPI, Go Worker, Go Dashboard, PostgreSQL, Redis, LocalStack
+## 1. End-to-End Integration Tests
 
-These tests validate the local application, not an AWS ECS deployment.
+Test URL: `https://www.example.com/ecs-v2-evidence`
+Short code: `d096d9c4`
 
-## End-to-End Integration Tests
+| Test | Result | Evidence |
+|---|---|---|
+| Six Docker services running | PASS | [Screenshot](screenshots/integration/01-compose-services-running.png) |
+| SQS and DLQ initialized | PASS | [Screenshot](screenshots/integration/02-sqs-queues-initialized.png) |
+| API health and PostgreSQL connectivity | PASS | [Screenshot](screenshots/integration/03-api-health.png) |
+| Short URL creation | PASS | [Screenshot](screenshots/integration/04-url-created.png) |
+| HTTP 307 redirect | PASS | [Screenshot](screenshots/integration/05-url-redirect-307.png) |
+| Worker processes SQS event | PASS | [Screenshot](screenshots/integration/06-worker-sqs-processing.png) |
+| PostgreSQL stores click event | PASS | [Screenshot](screenshots/integration/07-postgres-click-event.png) |
+| Dashboard reports matching analytics | PASS | [Screenshot](screenshots/integration/08-dashboard-analytics.png) |
 
-**Test short code:** `d096d9c4`  
-**Destination:** `https://www.example.com/ecs-v2-evidence`
+**Result:** Complete local flow validated.
 
-| ID | Test | Result | Screenshot |
-|---|---|---|---|
-| INT-01 | Six Docker services running | PASS | [Evidence](screenshots/integration/01-compose-services-running.png) |
-| INT-02 | SQS and dead-letter queue initialized | PASS | [Evidence](screenshots/integration/02-sqs-queues-initialized.png) |
-| INT-03 | API health and database connectivity | PASS | [Evidence](screenshots/integration/03-api-health.png) |
-| INT-04 | Shortened URL creation | PASS | [Evidence](screenshots/integration/04-url-created.png) |
-| INT-05 | HTTP 307 redirect | PASS | [Evidence](screenshots/integration/05-url-redirect-307.png) |
-| INT-06 | SQS event processed by Go Worker | PASS | [Evidence](screenshots/integration/06-worker-sqs-processing.png) |
-| INT-07 | Click event persisted in PostgreSQL | PASS | [Evidence](screenshots/integration/07-postgres-click-event.png) |
-| INT-08 | Dashboard reports one click | PASS | [Evidence](screenshots/integration/08-dashboard-analytics.png) |
+FastAPI → SQS → Go Worker → PostgreSQL → Dashboard
 
-## Verified Results
+## 2. Reliability Tests
 
-- API health returned HTTP 200.
-- URL creation returned HTTP 200.
-- Redirect returned HTTP 307 with the correct destination.
-- Go Worker processed the click event at 12:39:51 UTC.
-- PostgreSQL stored one matching event at 12:39:50 UTC.
-- Dashboard reported `total_clicks=1` and one hourly click.
+| Test | Result | Evidence |
+|---|---|---|
+| LocalStack startup readiness | PASS | [Screenshot](screenshots/reliability/01-localstack-readiness.png) |
+| Worker clean startup | PASS | [Screenshot](screenshots/reliability/02-worker-clean-startup.png) |
+| Worker idempotency | PASS | Screenshot pending |
+| SQS retry and DLQ handling | PASS | Screenshot pending |
+| PostgreSQL failure recovery | Pending | — |
 
-## Known Issue
+### Startup issue resolved
 
-**LocalStack startup readiness:** The Go Worker initially received an `AWS.SimpleQueueService.NonExistentQueue` error before the SQS queue was initialized.
+**Issue:** Worker attempted to poll SQS before LocalStack had created the queue.
 
-The Worker subsequently recovered and processed the event.
+**Fix:** Added a LocalStack initialization health check and `service_healthy` dependencies in Docker Compose.
 
-**Status:** Open — startup dependency handling requires investigation.
+**Verification:** Controlled restart completed without the previous `NonExistentQueue` error.
 
-## Reliability Testing
+## 3. Next Tests
 
-Pending additional evidence documentation.
+- PostgreSQL failure and recovery
+- Redis caching
+- CI/CD and security checks
+- Terraform validation
+- AWS ECS deployment and monitoring
 
-## AWS Deployment Testing
+---
 
-Not yet performed.
+**Note:** All completed tests above were performed locally. AWS deployment testing is still pending.

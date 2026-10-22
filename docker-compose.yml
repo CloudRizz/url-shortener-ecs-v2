@@ -31,6 +31,20 @@ services:
     volumes:
       - ./infra/localstack/init:/etc/localstack/init/ready.d:ro
 
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          python3 -c "import json,urllib.request,sys;
+          d=json.load(urllib.request.urlopen('http://localhost:4566/_localstack/init/ready'));
+          sys.exit(0 if d.get('completed') and
+          any(s.get('name') == '01-create-queues.sh' and
+          s.get('state') == 'SUCCESSFUL' for s in d.get('scripts', [])) else 1)"
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
   api:
     build: ./app
     ports:
@@ -51,13 +65,24 @@ services:
       AWS_SECRET_ACCESS_KEY: test
 
       PORT: "8080"
+
     depends_on:
-      - postgres
-      - redis
-      - localstack
+      postgres:
+        condition: service_started
+      redis:
+        condition: service_started
+      localstack:
+        condition: service_healthy
 
   worker:
     build: ./services/worker
+
+    depends_on:
+      postgres:
+        condition: service_started
+      localstack:
+        condition: service_healthy
+
     environment:
       # Connect to the shared PostgreSQL database
       DATABASE_URL: postgres://app:localdev@postgres:5432/shortener?sslmode=disable
