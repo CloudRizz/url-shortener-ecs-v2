@@ -1,8 +1,3 @@
-
-# ==========================================================
-# URL Shortener - CoderCo ECS Project v2
-# ==========================================================
-
 # Operating system
 .DS_Store
 Thumbs.db
@@ -68,6 +63,8 @@ override.tf.json
 
 # Terraform plan outputs
 .plan
+tfplan
+tfplan.*
 *.tfplan
 
 # AWS local credentials
