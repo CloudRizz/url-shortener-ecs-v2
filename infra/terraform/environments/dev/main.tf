@@ -24,3 +24,21 @@ module "vpc" {
   public_subnet_cidrs  = var.public_subnet_cidrs
   private_subnet_cidrs = var.private_subnet_cidrs
 }
+
+# Private connectivity to AWS services without a NAT Gateway.
+# Interface endpoints are deployed across both private subnets.
+# The S3 Gateway endpoint updates our private route tables.
+module "vpc_endpoints" {
+  source = "../../modules/vpc-endpoints"
+
+  project_name = "url-shortener-ecs-v2"
+  environment  = "dev"
+  aws_region   = var.aws_region
+
+  # Reference resources managed by the existing VPC module.
+  # This avoids hardcoding AWS-generated resource IDs.
+  vpc_id                  = module.vpc.vpc_id
+  vpc_cidr                = module.vpc.vpc_cidr
+  private_subnet_ids      = module.vpc.private_subnet_ids
+  private_route_table_ids = module.vpc.private_route_table_ids
+}
