@@ -15,6 +15,36 @@ services:
     ports:
       - "6379:6379"
 
+  # Emulate Amazon SQS locally without using AWS resources
+  localstack:
+    image: localstack/localstack:4.8.1
+    environment:
+      # Enable the SQS service in LocalStack
+      SERVICES: sqs
+      # Set the AWS region used by local development
+      AWS_DEFAULT_REGION: eu-west-2
+    ports:
+      # Expose the LocalStack gateway to the host
+      - "127.0.0.1:4566:4566"
+
+    # Automatically provision SQS queues on startup
+    volumes:
+      - ./infra/localstack/init:/etc/localstack/init/ready.d:ro
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          python3 -c "import json,urllib.request,sys;
+          d=json.load(urllib.request.urlopen('http://localhost:4566/_localstack/init/ready'));
+          sys.exit(0 if d.get('completed') and
+          any(s.get('name') == '01-create-queues.sh' and
+          s.get('state') == 'SUCCESSFUL' for s in d.get('scripts', [])) else 1)"
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
   api:
     build: ./app
     ports:
@@ -22,19 +52,51 @@ services:
     environment:
       DATABASE_URL: postgresql://app:localdev@postgres:5432/shortener
       REDIS_URL: redis://redis:6379
-      SQS_QUEUE_URL: ""
+
+      # Configure the SQS queue used for click analytics
+      SQS_QUEUE_URL: http://localstack:4566/000000000000/click-events
+
+      # Use LocalStack locally; production will use AWS SQS directly
+      AWS_ENDPOINT_URL: http://localstack:4566
+      AWS_DEFAULT_REGION: eu-west-2
+
+      # Dummy credentials required for local AWS SDK requests
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+
       PORT: "8080"
+
     depends_on:
-      - postgres
-      - redis
+      postgres:
+        condition: service_started
+      redis:
+        condition: service_started
+      localstack:
+        condition: service_healthy
 
   worker:
     build: ./services/worker
-    environment:
-      DATABASE_URL: postgres://app:localdev@postgres:5432/shortener?sslmode=disable
-      SQS_QUEUE_URL: http://localstack:4566/000000000000/click-events
+
     depends_on:
-      - postgres
+      postgres:
+        condition: service_started
+      localstack:
+        condition: service_healthy
+
+    environment:
+      # Connect to the shared PostgreSQL database
+      DATABASE_URL: postgres://app:localdev@postgres:5432/shortener?sslmode=disable
+
+      # Configure the SQS queue for click analytics
+      SQS_QUEUE_URL: http://localstack:4566/000000000000/click-events
+
+      # Direct AWS SDK requests to LocalStack
+      AWS_ENDPOINT_URL: http://localstack:4566
+      AWS_DEFAULT_REGION: eu-west-2
+
+      # Dummy AWS credentials for local development
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
 
   dashboard:
     build: ./services/dashboard
