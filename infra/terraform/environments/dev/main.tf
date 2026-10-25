@@ -42,3 +42,24 @@ module "vpc_endpoints" {
   private_subnet_ids      = module.vpc.private_subnet_ids
   private_route_table_ids = module.vpc.private_route_table_ids
 }
+
+
+# Amazon ECR repositories for our three application services.
+# Each service has its own repository for independent deployments.
+module "ecr" {
+  source = "../../modules/ecr"
+
+  project_name = "url-shortener-ecs-v2"
+  environment  = "dev"
+
+  # Separate image repositories for each ECS service.
+  service_names = [
+    "api",
+    "worker",
+    "dashboard"
+  ]
+
+  # Keep only the 10 most recent images per repository.
+  # This helps control ECR storage costs.
+  image_retention_count = 10
+}
