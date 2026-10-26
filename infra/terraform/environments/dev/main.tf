@@ -109,3 +109,45 @@ module "iam" {
   # We'll add the required application secrets when configuring ECS/RDS.
   execution_secret_arns = []
 }
+
+# ACM certificate for the URL shortener and dashboard.
+module "acm" {
+  source = "../../modules/acm"
+
+  domain_name = "url.twrz.co.uk"
+
+  subject_alternative_names = [
+    "url-dashboard.twrz.co.uk"
+  ]
+
+  route53_zone_id = "Z0280982DGM72ZMRTH0P"
+  name_prefix     = "urlsv2-dev"
+}
+
+# Public Application Load Balancer.
+module "alb" {
+  source = "../../modules/alb"
+
+  project_name = "url-shortener-ecs-v2"
+  environment  = "dev"
+  name_prefix  = "urlsv2-dev"
+
+  # Networking from our existing VPC module.
+  vpc_id            = module.vpc.vpc_id
+  vpc_cidr          = module.vpc.vpc_cidr
+  public_subnet_ids = module.vpc.public_subnet_ids
+
+  # Use the certificate only after ACM DNS validation.
+  certificate_arn = module.acm.certificate_arn
+
+  # Application container ports.
+  api_port       = 8080
+  dashboard_port = 8081
+
+  # Application health checks.
+  api_health_check_path       = "/healthz"
+  dashboard_health_check_path = "/healthz"
+
+  # Public HTTPS access.
+  allowed_ingress_cidrs = ["0.0.0.0/0"]
+}
