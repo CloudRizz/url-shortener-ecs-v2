@@ -85,3 +85,27 @@ module "sqs" {
   # Retain failed messages for 14 days for investigation.
   dlq_retention_seconds = 1209600
 }
+
+# IAM roles and least-privilege permissions for ECS Fargate.
+# Separates ECS execution permissions from application permissions.
+module "iam" {
+  source = "../../modules/iam"
+
+  project_name = "url-shortener-ecs-v2"
+  environment  = "dev"
+
+  # Reference the SQS queue created by our SQS module.
+  # Terraform automatically establishes the dependency.
+  sqs_queue_arn = module.sqs.queue_arn
+
+  # ECR repositories used by our three application services.
+  ecr_repository_arns = [
+    module.ecr.repository_arns["api"],
+    module.ecr.repository_arns["worker"],
+    module.ecr.repository_arns["dashboard"]
+  ]
+
+  # No secrets are authorised yet.
+  # We'll add the required application secrets when configuring ECS/RDS.
+  execution_secret_arns = []
+}
