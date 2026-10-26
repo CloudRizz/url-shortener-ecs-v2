@@ -1,4 +1,4 @@
-module github.com/CoderCo-Learning/url-shortener/services/worker
+module github.com/CloudRizz/url-shortener-ecs-v2/services/worker
 
 go 1.25
 

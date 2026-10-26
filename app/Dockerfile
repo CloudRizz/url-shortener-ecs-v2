@@ -8,7 +8,7 @@ FROM python:3.12-slim AS builder
 WORKDIR /build
 
 # Copy dependencies separately to improve Docker layer caching
-COPY requirements.txt .
+COPY app/requirements.txt .
 
 # Install dependencies into an isolated Python environment
 RUN python -m venv /opt/venv \
@@ -28,7 +28,10 @@ WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
 
 # Copy the application source code
-COPY src/ ./src/
+COPY app/src/ ./src/
+
+# Include the AWS RDS CA bundle for verified PostgreSQL TLS.
+COPY certs/rds-ca-bundle.pem /etc/ssl/certs/rds-ca-bundle.pem
 
 # Create a non-root user to reduce container privileges
 RUN groupadd --system appgroup \
