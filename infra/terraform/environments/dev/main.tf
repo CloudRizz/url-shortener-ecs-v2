@@ -63,3 +63,25 @@ module "ecr" {
   # This helps control ECR storage costs.
   image_retention_count = 10
 }
+
+
+# SQS messaging infrastructure for asynchronous URL click processing.
+# Includes the main queue and a dead-letter queue for failed messages.
+module "sqs" {
+  source = "../../modules/sqs"
+
+  project_name = "url-shortener-ecs-v2"
+  environment  = "dev"
+
+  # Allow the worker up to 60 seconds to process a message.
+  visibility_timeout_seconds = 60
+
+  # Move messages to the DLQ after five unsuccessful receives.
+  max_receive_count = 5
+
+  # Retain main queue messages for four days.
+  message_retention_seconds = 345600
+
+  # Retain failed messages for 14 days for investigation.
+  dlq_retention_seconds = 1209600
+}
