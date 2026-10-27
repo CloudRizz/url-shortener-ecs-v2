@@ -126,7 +126,7 @@ resource "aws_vpc_security_group_egress_rule" "s3" {
 
 # Allow API and worker PostgreSQL connections only to the RDS security group.
 resource "aws_vpc_security_group_egress_rule" "postgres" {
-  for_each = toset(["api", "worker"])
+  for_each = toset(["api", "worker", "dashboard"])
 
   security_group_id = aws_security_group.services[each.key].id
 
@@ -185,6 +185,16 @@ resource "aws_ecs_task_definition" "api" {
       name      = "api"
       image     = var.api_image
       essential = true
+      environment = [
+        {
+          name  = "SQS_QUEUE_URL"
+          value = var.sqs_queue_url
+        },
+        {
+          name  = "REDIS_URL"
+          value = var.redis_url
+        }
+      ]
 
       # Inject the database connection string securely at task startup.
       secrets = var.api_database_secret_arn == null ? [] : [
@@ -245,6 +255,13 @@ resource "aws_ecs_task_definition" "worker" {
       name      = "worker"
       image     = var.worker_image
       essential = true
+
+      environment = [
+        {
+          name  = "SQS_QUEUE_URL"
+          value = var.sqs_queue_url
+        }
+      ]
 
       # Inject the worker's PostgreSQL connection string.
       secrets = var.worker_database_secret_arn == null ? [] : [

@@ -24,7 +24,7 @@ variable "private_subnet_ids" {
 
 variable "allowed_security_group_ids" {
   description = "ECS security groups permitted to connect to PostgreSQL."
-  type        = list(string)
+  type        = map(string)
 }
 
 variable "database_name" {

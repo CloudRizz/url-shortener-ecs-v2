@@ -222,3 +222,12 @@ variable "dashboard_database_secret_arn" {
   type        = string
   default     = null
 }
+
+variable "redis_url" {
+  description = "TLS Redis connection URL for the API."
+  type        = string
+}
+variable "sqs_queue_url" {
+  description = "SQS queue URL used by the API and worker."
+  type        = string
+}

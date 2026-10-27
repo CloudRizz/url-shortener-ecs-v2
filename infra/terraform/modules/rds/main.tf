@@ -30,7 +30,7 @@ resource "aws_security_group" "postgres" {
 # Allow PostgreSQL access only from the API and worker security groups.
 # Allow PostgreSQL access only from authorised ECS task security groups.
 resource "aws_vpc_security_group_ingress_rule" "postgres" {
-  for_each = toset(var.allowed_security_group_ids)
+  for_each = var.allowed_security_group_ids
 
   security_group_id            = aws_security_group.postgres.id
   referenced_security_group_id = each.value

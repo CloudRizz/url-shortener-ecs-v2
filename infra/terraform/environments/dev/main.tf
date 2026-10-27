@@ -188,6 +188,7 @@ module "ecs" {
 
   name_prefix = "urlsv2-dev"
 
+
   # Networking and security groups.
   vpc_id                  = module.vpc.vpc_id
   vpc_cidr                = module.vpc.vpc_cidr
@@ -195,6 +196,10 @@ module "ecs" {
   alb_security_group_id   = module.alb.alb_security_group_id
   rds_security_group_id   = module.rds.security_group_id
   redis_security_group_id = module.redis.security_group_id
+
+  # Application service configuration.
+  sqs_queue_url = module.sqs.queue_url
+  redis_url     = "rediss://${module.redis.endpoint}:${module.redis.port}"
 
   # ALB target groups for public-facing services.
   api_target_group_arn       = module.alb.api_target_group_arn
@@ -248,11 +253,11 @@ module "rds" {
   private_subnet_ids = module.vpc.private_subnet_ids
 
   # Permit database connections from API, worker and dashboard.
-  allowed_security_group_ids = [
-    module.ecs.api_security_group_id,
-    module.ecs.worker_security_group_id,
-    module.ecs.dashboard_security_group_id
-  ]
+  allowed_security_group_ids = {
+    api       = module.ecs.api_security_group_id
+    worker    = module.ecs.worker_security_group_id
+    dashboard = module.ecs.dashboard_security_group_id
+  }
 
   database_name = "urlshortener"
   multi_az      = false

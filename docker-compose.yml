@@ -103,7 +103,7 @@ services:
       AWS_SECRET_ACCESS_KEY: test
 
   dashboard:
-    build: ./services/dashboard
+    build: { context: ., dockerfile: services/dashboard/Dockerfile }
     ports:
       - "8081:8081"
     environment:
