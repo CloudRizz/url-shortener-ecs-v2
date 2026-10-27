@@ -61,15 +61,8 @@ def _init_postgres():
     conn = psycopg2.connect(os.environ["DATABASE_URL"])
     conn.autocommit = True
 
-    with conn.cursor() as cur:
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS urls (
-                id     TEXT PRIMARY KEY,
-                url    TEXT NOT NULL,
-                clicks INTEGER NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT NOW()
-            )
-        """)
+    # Database schema is managed separately through SQL migrations.
+    # The API only requires runtime permissions on the urls table.
 
     def put(short_id: str, url: str):
         with conn.cursor() as cur:

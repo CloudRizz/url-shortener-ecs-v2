@@ -7,13 +7,14 @@ FROM golang:1.23-bookworm AS builder
 WORKDIR /build
 
 # Copy dependency files first to improve Docker layer caching
-COPY go.mod go.sum ./
+COPY services/dashboard/go.mod services/dashboard/go.sum ./
 
 # Download the dashboard's Go dependencies
 RUN go mod download
 
 # Copy the dashboard source code
-COPY main.go .
+COPY services/dashboard/main.go .
+
 
 # Compile a standalone Linux executable without CGO
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /dashboard .
@@ -23,6 +24,9 @@ FROM gcr.io/distroless/static-debian12:nonroot AS runtime
 
 # Copy the compiled executable into the runtime image
 COPY --from=builder /dashboard /dashboard
+
+# Trust the AWS RDS CA bundle for verified PostgreSQL TLS.
+COPY certs/rds-ca-bundle.pem /etc/ssl/certs/rds-ca-bundle.pem
 
 # Document the dashboard HTTP listening port
 EXPOSE 8081

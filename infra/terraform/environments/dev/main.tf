@@ -117,11 +117,14 @@ module "iam" {
     module.ecr.repository_arns["dashboard"]
   ]
 
-  # Allow ECS to retrieve the dashboard API key from Secrets Manager.
-  # No permission is created until a secret ARN is configured.
-  execution_secret_arns = var.dashboard_api_key_secret_arn == null ? [] : [
-    var.dashboard_api_key_secret_arn
-  ]
+  # Allow ECS to retrieve only explicitly configured secrets.
+  # compact() removes null values before passing ARNs to IAM.
+  execution_secret_arns = compact([
+    var.dashboard_api_key_secret_arn,
+    var.api_database_secret_arn,
+    var.worker_database_secret_arn,
+    var.dashboard_database_secret_arn
+  ])
 }
 
 
@@ -205,6 +208,11 @@ module "ecs" {
 
   # Inject the dashboard API key from Secrets Manager.
   dashboard_api_key_secret_arn = var.dashboard_api_key_secret_arn
+
+  # Inject service-specific PostgreSQL connection strings.
+  api_database_secret_arn       = var.api_database_secret_arn
+  worker_database_secret_arn    = var.worker_database_secret_arn
+  dashboard_database_secret_arn = var.dashboard_database_secret_arn
 
   # Placeholder images until CI/CD publishes production-ready images.
   api_image       = "${module.ecr.repository_urls["api"]}:bootstrap"

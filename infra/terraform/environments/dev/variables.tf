@@ -34,3 +34,24 @@ variable "dashboard_api_key_secret_arn" {
   default     = null
   nullable    = true
 }
+
+# Secrets Manager ARNs for PostgreSQL connection strings.
+# Secret values must never be stored in Terraform.
+
+variable "api_database_secret_arn" {
+  description = "ARN of the API PostgreSQL DATABASE_URL secret"
+  type        = string
+  default     = null
+}
+
+variable "worker_database_secret_arn" {
+  description = "ARN of the worker PostgreSQL DATABASE_URL secret"
+  type        = string
+  default     = null
+}
+
+variable "dashboard_database_secret_arn" {
+  description = "ARN of the dashboard read-only PostgreSQL DATABASE_URL secret"
+  type        = string
+  default     = null
+}

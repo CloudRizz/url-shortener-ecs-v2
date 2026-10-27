@@ -201,3 +201,24 @@ variable "dashboard_api_key_secret_arn" {
   default     = null
   nullable    = true
 }
+
+# Database connection strings are stored in AWS Secrets Manager.
+# Only secret ARNs are passed through Terraform, never passwords.
+
+variable "api_database_secret_arn" {
+  description = "Secrets Manager ARN containing the API DATABASE_URL"
+  type        = string
+  default     = null
+}
+
+variable "worker_database_secret_arn" {
+  description = "Secrets Manager ARN containing the worker DATABASE_URL"
+  type        = string
+  default     = null
+}
+
+variable "dashboard_database_secret_arn" {
+  description = "Secrets Manager ARN containing the dashboard read-only DATABASE_URL"
+  type        = string
+  default     = null
+}

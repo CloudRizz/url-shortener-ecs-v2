@@ -186,6 +186,14 @@ resource "aws_ecs_task_definition" "api" {
       image     = var.api_image
       essential = true
 
+      # Inject the database connection string securely at task startup.
+      secrets = var.api_database_secret_arn == null ? [] : [
+        {
+          name      = "DATABASE_URL"
+          valueFrom = var.api_database_secret_arn
+        }
+      ]
+
       portMappings = [
         {
           containerPort = 8080
@@ -238,6 +246,14 @@ resource "aws_ecs_task_definition" "worker" {
       image     = var.worker_image
       essential = true
 
+      # Inject the worker's PostgreSQL connection string.
+      secrets = var.worker_database_secret_arn == null ? [] : [
+        {
+          name      = "DATABASE_URL"
+          valueFrom = var.worker_database_secret_arn
+        }
+      ]
+
       logConfiguration = {
         logDriver = "awslogs"
 
@@ -284,12 +300,21 @@ resource "aws_ecs_task_definition" "dashboard" {
       essential = true
       # Inject dashboard authentication from AWS Secrets Manager.
       # No secret value is stored in Terraform.
-      secrets = var.dashboard_api_key_secret_arn == null ? [] : [
-        {
-          name      = "DASHBOARD_API_KEY"
-          valueFrom = var.dashboard_api_key_secret_arn
-        }
-      ]
+      # Inject dashboard authentication and read-only database credentials.
+      secrets = concat(
+        var.dashboard_api_key_secret_arn == null ? [] : [
+          {
+            name      = "DASHBOARD_API_KEY"
+            valueFrom = var.dashboard_api_key_secret_arn
+          }
+        ],
+        var.dashboard_database_secret_arn == null ? [] : [
+          {
+            name      = "DATABASE_URL"
+            valueFrom = var.dashboard_database_secret_arn
+          }
+        ]
+      )
 
       portMappings = [
         {
