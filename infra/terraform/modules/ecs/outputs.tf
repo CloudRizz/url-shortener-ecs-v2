@@ -1,0 +1,21 @@
+# ============================================================
+# ECS - Security Group Outputs
+# ============================================================
+
+# Export the API security group for PostgreSQL access.
+output "api_security_group_id" {
+  description = "Security group ID for API ECS tasks."
+  value       = aws_security_group.services["api"].id
+}
+
+# Export the worker security group for PostgreSQL access.
+output "worker_security_group_id" {
+  description = "Security group ID for worker ECS tasks."
+  value       = aws_security_group.services["worker"].id
+}
+
+# Export the dashboard security group for future networking integrations.
+output "dashboard_security_group_id" {
+  description = "Security group ID for dashboard ECS tasks."
+  value       = aws_security_group.services["dashboard"].id
+}

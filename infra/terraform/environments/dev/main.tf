@@ -1,33 +1,49 @@
-# Retrieve available Availability Zones in the London region
+
+# ============================================================
+# URL Shortener ECS V2 - Development Infrastructure
+# ============================================================
+
+# Region: eu-west-2 | Private ECS | No NAT Gateway
+
+
+# ============================================================
+# 1. AWS Availability Zones
+# ============================================================
+
+# Retrieve available AWS Availability Zones.
 data "aws_availability_zones" "available" {
   state = "available"
 }
 
-# Deploy the reusable VPC networking module
+
+# ============================================================
+# 2. VPC Networking
+# ============================================================
+
+# Create public ALB subnets and private application subnets.
 module "vpc" {
   source = "../../modules/vpc"
 
-  # Project naming and environment configuration
   project_name = "url-shortener-ecs-v2"
   environment  = "dev"
 
-  # VPC network configuration
   vpc_cidr = var.vpc_cidr
 
-  # Distribute public and private subnets across two Availability Zones
   availability_zones = [
     "eu-west-2a",
     "eu-west-2b"
   ]
 
-  # Pass subnet CIDR allocations into the VPC module
   public_subnet_cidrs  = var.public_subnet_cidrs
   private_subnet_cidrs = var.private_subnet_cidrs
 }
 
-# Private connectivity to AWS services without a NAT Gateway.
-# Interface endpoints are deployed across both private subnets.
-# The S3 Gateway endpoint updates our private route tables.
+
+# ============================================================
+# 3. VPC Endpoints
+# ============================================================
+
+# Provide private ECR, S3, SQS, CloudWatch and Secrets Manager connectivity.
 module "vpc_endpoints" {
   source = "../../modules/vpc-endpoints"
 
@@ -35,8 +51,6 @@ module "vpc_endpoints" {
   environment  = "dev"
   aws_region   = var.aws_region
 
-  # Reference resources managed by the existing VPC module.
-  # This avoids hardcoding AWS-generated resource IDs.
   vpc_id                  = module.vpc.vpc_id
   vpc_cidr                = module.vpc.vpc_cidr
   private_subnet_ids      = module.vpc.private_subnet_ids
@@ -44,73 +58,78 @@ module "vpc_endpoints" {
 }
 
 
-# Amazon ECR repositories for our three application services.
-# Each service has its own repository for independent deployments.
+# ============================================================
+# 4. Amazon ECR
+# ============================================================
+
+# Create three immutable container repositories with image scanning.
 module "ecr" {
   source = "../../modules/ecr"
 
   project_name = "url-shortener-ecs-v2"
   environment  = "dev"
 
-  # Separate image repositories for each ECS service.
   service_names = [
     "api",
     "worker",
     "dashboard"
   ]
 
-  # Keep only the 10 most recent images per repository.
-  # This helps control ECR storage costs.
   image_retention_count = 10
 }
 
 
-# SQS messaging infrastructure for asynchronous URL click processing.
-# Includes the main queue and a dead-letter queue for failed messages.
+# ============================================================
+# 5. Amazon SQS
+# ============================================================
+
+# Configure asynchronous click processing with a dead-letter queue.
 module "sqs" {
   source = "../../modules/sqs"
 
   project_name = "url-shortener-ecs-v2"
   environment  = "dev"
 
-  # Allow the worker up to 60 seconds to process a message.
   visibility_timeout_seconds = 60
+  max_receive_count          = 5
 
-  # Move messages to the DLQ after five unsuccessful receives.
-  max_receive_count = 5
-
-  # Retain main queue messages for four days.
   message_retention_seconds = 345600
-
-  # Retain failed messages for 14 days for investigation.
-  dlq_retention_seconds = 1209600
+  dlq_retention_seconds     = 1209600
 }
 
-# IAM roles and least-privilege permissions for ECS Fargate.
-# Separates ECS execution permissions from application permissions.
+
+# ============================================================
+# 6. IAM Roles and Permissions
+# ============================================================
+
+# Create separate execution and task roles with least-privilege access.
 module "iam" {
   source = "../../modules/iam"
 
   project_name = "url-shortener-ecs-v2"
   environment  = "dev"
 
-  # Reference the SQS queue created by our SQS module.
-  # Terraform automatically establishes the dependency.
   sqs_queue_arn = module.sqs.queue_arn
 
-  # ECR repositories used by our three application services.
   ecr_repository_arns = [
     module.ecr.repository_arns["api"],
     module.ecr.repository_arns["worker"],
     module.ecr.repository_arns["dashboard"]
   ]
 
-  # No secrets are authorised yet.
-  # We'll add the required application secrets when configuring ECS/RDS.
-  execution_secret_arns = []
+  # Allow ECS to retrieve the dashboard API key from Secrets Manager.
+  # No permission is created until a secret ARN is configured.
+  execution_secret_arns = var.dashboard_api_key_secret_arn == null ? [] : [
+    var.dashboard_api_key_secret_arn
+  ]
 }
 
-# ACM certificate for the URL shortener and dashboard.
+
+# ============================================================
+# 7. ACM TLS Certificate
+# ============================================================
+
+# Issue a DNS-validated certificate for the API and dashboard.
 module "acm" {
   source = "../../modules/acm"
 
@@ -124,7 +143,12 @@ module "acm" {
   name_prefix     = "urlsv2-dev"
 }
 
-# Public Application Load Balancer.
+
+# ============================================================
+# 8. Application Load Balancer
+# ============================================================
+
+# Route public HTTPS traffic to private API and dashboard services.
 module "alb" {
   source = "../../modules/alb"
 
@@ -132,22 +156,119 @@ module "alb" {
   environment  = "dev"
   name_prefix  = "urlsv2-dev"
 
-  # Networking from our existing VPC module.
   vpc_id            = module.vpc.vpc_id
   vpc_cidr          = module.vpc.vpc_cidr
   public_subnet_ids = module.vpc.public_subnet_ids
 
-  # Use the certificate only after ACM DNS validation.
   certificate_arn = module.acm.certificate_arn
 
-  # Application container ports.
   api_port       = 8080
   dashboard_port = 8081
 
-  # Application health checks.
   api_health_check_path       = "/healthz"
   dashboard_health_check_path = "/healthz"
 
-  # Public HTTPS access.
-  allowed_ingress_cidrs = ["0.0.0.0/0"]
+  # Allow HTTPS ingress; AWS WAF will be configured later.
+  allowed_ingress_cidrs = [
+    "0.0.0.0/0"
+  ]
+}
+
+
+# ============================================================
+# 9. ECS Fargate
+# ============================================================
+
+# Run API, worker and dashboard services in private subnets.
+module "ecs" {
+  source = "../../modules/ecs"
+
+  name_prefix = "urlsv2-dev"
+
+  # Networking and security groups.
+  vpc_id                  = module.vpc.vpc_id
+  vpc_cidr                = module.vpc.vpc_cidr
+  private_subnet_ids      = module.vpc.private_subnet_ids
+  alb_security_group_id   = module.alb.alb_security_group_id
+  rds_security_group_id   = module.rds.security_group_id
+  redis_security_group_id = module.redis.security_group_id
+
+  # ALB target groups for public-facing services.
+  api_target_group_arn       = module.alb.api_target_group_arn
+  dashboard_target_group_arn = module.alb.dashboard_target_group_arn
+
+  # Execution and application task roles.
+  execution_role_arn      = module.iam.ecs_execution_role_arn
+  api_task_role_arn       = module.iam.api_task_role_arn
+  worker_task_role_arn    = module.iam.worker_task_role_arn
+  dashboard_task_role_arn = module.iam.dashboard_task_role_arn
+
+  # Inject the dashboard API key from Secrets Manager.
+  dashboard_api_key_secret_arn = var.dashboard_api_key_secret_arn
+
+  # Placeholder images until CI/CD publishes production-ready images.
+  api_image       = "${module.ecr.repository_urls["api"]}:bootstrap"
+  worker_image    = "${module.ecr.repository_urls["worker"]}:bootstrap"
+  dashboard_image = "${module.ecr.repository_urls["dashboard"]}:bootstrap"
+
+  # Allocate 0.25 vCPU and 512 MiB memory per task.
+  task_cpu    = 256
+  task_memory = 512
+
+  # Keep all services stopped until integration testing.
+  api_desired_count       = 0
+  worker_desired_count    = 0
+  dashboard_desired_count = 0
+
+  # Reduce development monitoring costs.
+  enable_container_insights = false
+  log_retention_days        = 7
+}
+
+
+# ============================================================
+# 10. RDS PostgreSQL
+# ============================================================
+
+# Deploy encrypted PostgreSQL privately with ECS-only database access.
+module "rds" {
+  source = "../../modules/rds"
+
+  name_prefix = "urlsv2-dev"
+
+  vpc_id             = module.vpc.vpc_id
+  private_subnet_ids = module.vpc.private_subnet_ids
+
+  # Permit database connections from API, worker and dashboard.
+  allowed_security_group_ids = [
+    module.ecs.api_security_group_id,
+    module.ecs.worker_security_group_id,
+    module.ecs.dashboard_security_group_id
+  ]
+
+  database_name = "urlshortener"
+  multi_az      = false
+
+  deletion_protection = true
+}
+
+
+# ============================================================
+# 11. ElastiCache Redis
+# ============================================================
+
+# Deploy a private Redis cache accessible only by the API.
+module "redis" {
+  source = "../../modules/redis"
+
+  name_prefix = "urlsv2-dev"
+
+  vpc_id             = module.vpc.vpc_id
+  private_subnet_ids = module.vpc.private_subnet_ids
+
+  allowed_security_group_id = module.ecs.api_security_group_id
+
+  node_type      = "cache.t4g.micro"
+  engine_version = "7.1"
+  port           = 6379
 }

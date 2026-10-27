@@ -25,3 +25,12 @@ variable "private_subnet_cidrs" {
   type        = list(string)
   default     = ["10.20.11.0/24", "10.20.12.0/24"]
 }
+
+# Existing Secrets Manager secret ARN for dashboard authentication.
+# This is a reference only; the secret value is never passed to Terraform.
+variable "dashboard_api_key_secret_arn" {
+  description = "ARN of the dashboard API key secret in AWS Secrets Manager"
+  type        = string
+  default     = null
+  nullable    = true
+}

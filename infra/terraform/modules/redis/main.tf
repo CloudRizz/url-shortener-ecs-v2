@@ -1,0 +1,75 @@
+
+# ============================================================
+# 1. Redis Subnet Group
+# ============================================================
+
+# Place Redis in private subnets.
+resource "aws_elasticache_subnet_group" "redis" {
+  name       = "${var.name_prefix}-redis-subnets"
+  subnet_ids = var.private_subnet_ids
+
+  tags = {
+    Name = "${var.name_prefix}-redis-subnets"
+  }
+}
+
+
+# ============================================================
+# 2. Redis Security Group
+# ============================================================
+
+# Create a dedicated security group for Redis.
+resource "aws_security_group" "redis" {
+  name        = "${var.name_prefix}-redis-sg"
+  description = "Security group for Redis"
+  vpc_id      = var.vpc_id
+
+  tags = {
+    Name = "${var.name_prefix}-redis-sg"
+  }
+}
+
+# Allow Redis connections from the API only.
+resource "aws_vpc_security_group_ingress_rule" "redis" {
+  security_group_id            = aws_security_group.redis.id
+  referenced_security_group_id = var.allowed_security_group_id
+
+  description = "Allow Redis from API ECS tasks"
+
+  ip_protocol = "tcp"
+  from_port   = var.port
+  to_port     = var.port
+}
+
+
+# ============================================================
+# 3. ElastiCache Redis
+# ============================================================
+
+# Deploy one encrypted Redis node without replicas.
+resource "aws_elasticache_replication_group" "redis" {
+  replication_group_id = "${var.name_prefix}-redis"
+  description          = "Redis cache for URL Shortener API"
+
+  engine         = "redis"
+  engine_version = var.engine_version
+  node_type      = var.node_type
+  port           = var.port
+
+  num_cache_clusters         = 1
+  automatic_failover_enabled = false
+  multi_az_enabled           = false
+
+  subnet_group_name  = aws_elasticache_subnet_group.redis.name
+  security_group_ids = [aws_security_group.redis.id]
+
+  at_rest_encryption_enabled = true
+  transit_encryption_enabled = true
+
+  snapshot_retention_limit = 0
+  apply_immediately        = false
+
+  tags = {
+    Name = "${var.name_prefix}-redis"
+  }
+}
