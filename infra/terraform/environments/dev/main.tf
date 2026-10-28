@@ -184,7 +184,8 @@ module "alb" {
 
 # Run API, worker and dashboard services in private subnets.
 module "ecs" {
-  source = "../../modules/ecs"
+  source     = "../../modules/ecs"
+  depends_on = [module.alb]
 
   name_prefix = "urlsv2-dev"
 
