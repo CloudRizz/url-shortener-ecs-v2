@@ -5,6 +5,7 @@ resource "aws_ecr_repository" "services" {
 
   name = "${var.project_name}-${var.environment}-${each.key}"
 
+
   # Prevent existing image tags from being overwritten.
   # This supports traceable deployments and reliable rollbacks.
   image_tag_mutability = "IMMUTABLE"
@@ -20,7 +21,7 @@ resource "aws_ecr_repository" "services" {
   }
 
   # Prevent accidental deletion of repositories containing images.
-  force_delete = false
+  force_delete = var.force_delete
 
   tags = {
     Name = "${var.project_name}-${var.environment}-${each.key}"

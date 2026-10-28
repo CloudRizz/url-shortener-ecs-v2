@@ -74,3 +74,9 @@ variable "deletion_protection" {
   type        = bool
   default     = true
 }
+
+variable "skip_final_snapshot" {
+  description = "Skip a final snapshot when deleting the RDS instance. Use only for disposable environments."
+  type        = bool
+  default     = false
+}

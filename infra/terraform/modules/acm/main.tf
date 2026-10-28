@@ -20,21 +20,23 @@ resource "aws_acm_certificate" "main" {
 # Create Route 53 DNS records to prove domain ownership.
 # ACM supplies a validation record for each domain.
 resource "aws_route53_record" "validation" {
-  for_each = {
-    for option in aws_acm_certificate.main.domain_validation_options :
-    option.domain_name => {
-      name   = option.resource_record_name
-      record = option.resource_record_value
-      type   = option.resource_record_type
-    }
-  }
+  for_each = toset(concat([var.domain_name], var.subject_alternative_names))
 
   zone_id = var.route53_zone_id
 
-  name    = each.value.name
-  type    = each.value.type
-  records = [each.value.record]
-  ttl     = 60
+  name = one([
+    for option in aws_acm_certificate.main.domain_validation_options :
+    option.resource_record_name if option.domain_name == each.value
+  ])
+  type = one([
+    for option in aws_acm_certificate.main.domain_validation_options :
+    option.resource_record_type if option.domain_name == each.value
+  ])
+  records = [one([
+    for option in aws_acm_certificate.main.domain_validation_options :
+    option.resource_record_value if option.domain_name == each.value
+  ])]
+  ttl = 60
 
   # Allows Terraform to manage an existing matching validation record.
   allow_overwrite = true

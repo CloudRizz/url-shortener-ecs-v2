@@ -35,3 +35,9 @@ variable "image_retention_count" {
     error_message = "Image retention count must be at least 1."
   }
 }
+
+variable "force_delete" {
+  description = "Delete ECR images with repositories during teardown."
+  type        = bool
+  default     = false
+}

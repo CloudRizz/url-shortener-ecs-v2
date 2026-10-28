@@ -76,6 +76,7 @@ module "ecr" {
   ]
 
   image_retention_count = 10
+  force_delete          = true
 }
 
 
@@ -263,7 +264,8 @@ module "rds" {
   database_name = "urlshortener"
   multi_az      = false
 
-  deletion_protection = true
+  deletion_protection = false
+  skip_final_snapshot = true
 }
 
 
@@ -285,4 +287,38 @@ module "redis" {
   node_type      = "cache.t4g.micro"
   engine_version = "7.1"
   port           = 6379
+}
+
+
+# ============================================================
+# AWS WAF - Protect public Application Load Balancer
+# ============================================================
+module "waf" {
+  source = "../../modules/waf"
+
+  name_prefix              = "urlsv2-dev"
+  alb_arn                  = module.alb.alb_arn
+  rate_limit_per_5_minutes = 2000
+}
+
+
+# ============================================================
+# Route 53 - Application DNS
+# ============================================================
+
+resource "aws_route53_record" "application" {
+  for_each = {
+    api       = "url.twrz.co.uk"
+    dashboard = "url-dashboard.twrz.co.uk"
+  }
+
+  zone_id = "Z0280982DGM72ZMRTH0P"
+  name    = each.value
+  type    = "A"
+
+  alias {
+    name                   = module.alb.alb_dns_name
+    zone_id                = module.alb.alb_zone_id
+    evaluate_target_health = false
+  }
 }

@@ -76,8 +76,8 @@ resource "aws_db_instance" "postgres" {
 
   # Protect against accidental deletion.
   deletion_protection       = var.deletion_protection
-  skip_final_snapshot       = false
-  final_snapshot_identifier = "${var.name_prefix}-postgres-final"
+  skip_final_snapshot       = var.skip_final_snapshot
+  final_snapshot_identifier = var.skip_final_snapshot ? null : "${var.name_prefix}-postgres-final"
 
   # Disable unnecessary development monitoring features.
   performance_insights_enabled = false
