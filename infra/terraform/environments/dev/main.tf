@@ -72,7 +72,8 @@ module "ecr" {
   service_names = [
     "api",
     "worker",
-    "dashboard"
+    "dashboard",
+    "database-init"
   ]
 
   image_retention_count = 10
@@ -120,12 +121,21 @@ module "iam" {
 
   # Allow ECS to retrieve only explicitly configured secrets.
   # compact() removes null values before passing ARNs to IAM.
+  enable_execution_secrets_policy = true
+
   execution_secret_arns = compact([
-    var.dashboard_api_key_secret_arn,
-    var.api_database_secret_arn,
-    var.worker_database_secret_arn,
-    var.dashboard_database_secret_arn
+    aws_secretsmanager_secret.application["dashboard-api-key"].arn,
+    aws_secretsmanager_secret.application["api-database-url"].arn,
+    aws_secretsmanager_secret.application["worker-database-url"].arn,
+    aws_secretsmanager_secret.application["dashboard-database-url"].arn
   ])
+
+  database_init_master_secret_arn = module.rds.master_secret_arn
+
+  database_init_application_secret_arns = [
+    for secret in aws_secretsmanager_secret.application : secret.arn
+  ]
+
 }
 
 
@@ -214,12 +224,12 @@ module "ecs" {
   dashboard_task_role_arn = module.iam.dashboard_task_role_arn
 
   # Inject the dashboard API key from Secrets Manager.
-  dashboard_api_key_secret_arn = var.dashboard_api_key_secret_arn
+  dashboard_api_key_secret_arn = aws_secretsmanager_secret.application["dashboard-api-key"].arn
 
   # Inject service-specific PostgreSQL connection strings.
-  api_database_secret_arn       = var.api_database_secret_arn
-  worker_database_secret_arn    = var.worker_database_secret_arn
-  dashboard_database_secret_arn = var.dashboard_database_secret_arn
+  api_database_secret_arn       = aws_secretsmanager_secret.application["api-database-url"].arn
+  worker_database_secret_arn    = aws_secretsmanager_secret.application["worker-database-url"].arn
+  dashboard_database_secret_arn = aws_secretsmanager_secret.application["dashboard-database-url"].arn
 
   # Placeholder images until CI/CD publishes production-ready images.
   api_image       = "${module.ecr.repository_urls["api"]}:bootstrap"
@@ -256,9 +266,10 @@ module "rds" {
 
   # Permit database connections from API, worker and dashboard.
   allowed_security_group_ids = {
-    api       = module.ecs.api_security_group_id
-    worker    = module.ecs.worker_security_group_id
-    dashboard = module.ecs.dashboard_security_group_id
+    api           = module.ecs.api_security_group_id
+    worker        = module.ecs.worker_security_group_id
+    dashboard     = module.ecs.dashboard_security_group_id
+    database_init = module.database_init.security_group_id
   }
 
   database_name = "urlshortener"
@@ -291,7 +302,7 @@ module "redis" {
 
 
 # ============================================================
-# AWS WAF - Protect public Application Load Balancer
+# 12. AWS WAF - Protect public Application Load Balancer
 # ============================================================
 module "waf" {
   source = "../../modules/waf"
@@ -303,7 +314,7 @@ module "waf" {
 
 
 # ============================================================
-# Route 53 - Application DNS
+# 13. Route 53 - Application DNS
 # ============================================================
 
 resource "aws_route53_record" "application" {
@@ -321,4 +332,70 @@ resource "aws_route53_record" "application" {
     zone_id                = module.alb.alb_zone_id
     evaluate_target_health = false
   }
+}
+
+
+# ============================================================
+# 14. Application Secrets - AWS Secrets Manager
+# ============================================================
+
+# Terraform owns secret resources, not their secret values.
+# Values will be populated securely during database bootstrap.
+
+resource "aws_secretsmanager_secret" "application" {
+  for_each = toset([
+    "api-database-url",
+    "worker-database-url",
+    "dashboard-database-url",
+    "dashboard-api-key"
+  ])
+
+  name        = "urlsv2-dev/${each.key}"
+  description = "URL Shortener ECS V2 dev secret: ${each.key}"
+
+  # Disposable portfolio environment.
+  # Delete without the normal recovery window.
+  recovery_window_in_days = 0
+
+  tags = {
+    Project     = "url-shortener-ecs-v2"
+    Environment = "dev"
+    ManagedBy   = "Terraform"
+  }
+}
+
+
+# ============================================================
+# Database Initialisation - One-off ECS Task
+# ============================================================
+
+module "database_init" {
+  source = "../../modules/database-init"
+
+  project_name = "url-shortener-ecs-v2"
+  environment  = "dev"
+  name_prefix  = "urlsv2-dev"
+  aws_region   = var.aws_region
+
+  image_repository_url = module.ecr.repository_urls["database-init"]
+
+  database_host     = module.rds.endpoint
+  database_port     = module.rds.port
+  database_name     = module.rds.database_name
+  master_secret_arn = module.rds.master_secret_arn
+
+  execution_role_arn = module.iam.database_init_execution_role_arn
+  task_role_arn      = module.iam.database_init_task_role_arn
+
+  application_secret_arns = {
+    api       = aws_secretsmanager_secret.application["api-database-url"].arn
+    worker    = aws_secretsmanager_secret.application["worker-database-url"].arn
+    dashboard = aws_secretsmanager_secret.application["dashboard-database-url"].arn
+    api_key   = aws_secretsmanager_secret.application["dashboard-api-key"].arn
+  }
+
+  vpc_id                = module.vpc.vpc_id
+  vpc_cidr              = module.vpc.vpc_cidr
+  rds_security_group_id = module.rds.security_group_id
+
 }

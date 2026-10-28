@@ -31,7 +31,7 @@ resource "aws_iam_role_policy_attachment" "ecs_execution" {
 
 # Optional permissions to retrieve explicitly approved secrets.
 data "aws_iam_policy_document" "execution_secrets" {
-  count = length(var.execution_secret_arns) > 0 ? 1 : 0
+  count = var.enable_execution_secrets_policy ? 1 : 0
 
   statement {
     effect = "Allow"
@@ -45,7 +45,7 @@ data "aws_iam_policy_document" "execution_secrets" {
 }
 
 resource "aws_iam_role_policy" "execution_secrets" {
-  count = length(var.execution_secret_arns) > 0 ? 1 : 0
+  count = var.enable_execution_secrets_policy ? 1 : 0
 
   name   = "${var.project_name}-${var.environment}-execution-secrets"
   role   = aws_iam_role.ecs_execution.id

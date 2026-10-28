@@ -31,3 +31,22 @@ variable "execution_secret_arns" {
   type        = list(string)
   default     = []
 }
+
+variable "database_init_master_secret_arn" {
+  description = "ARN of the AWS-managed RDS administrator secret"
+  type        = string
+}
+
+variable "database_init_application_secret_arns" {
+  description = "Application secrets the initialisation task can manage"
+  type        = list(string)
+}
+
+
+# Controls optional IAM policy creation without relying on
+# ARNs that may be unknown until Terraform apply.
+variable "enable_execution_secrets_policy" {
+  description = "Create ECS execution-role secret retrieval policy"
+  type        = bool
+  default     = false
+}

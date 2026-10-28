@@ -25,3 +25,6 @@ output "cluster_name" {
   description = "Name of the ECS Fargate cluster."
   value       = aws_ecs_cluster.main.name
 }
+
+# Dedicated security group for the one-off database initialisation task.
+

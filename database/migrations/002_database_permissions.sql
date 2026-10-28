@@ -31,6 +31,15 @@ BEGIN
 END
 $$;
 
+-- Permit the migration owner to own and manage schema objects.
+GRANT USAGE, CREATE ON SCHEMA public TO url_migrator;
+
+-- PostgreSQL requires SET ROLE capability for ownership transfers.
+-- This membership applies to the authorised bootstrap administrator,
+-- not to application service accounts.
+GRANT url_migrator TO CURRENT_USER
+    WITH INHERIT TRUE, SET TRUE, ADMIN FALSE;
+
 -- Schema ownership.
 ALTER TABLE public.urls OWNER TO url_migrator;
 ALTER TABLE public.click_events OWNER TO url_migrator;

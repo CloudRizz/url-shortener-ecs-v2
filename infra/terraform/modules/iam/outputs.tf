@@ -25,3 +25,22 @@ output "dashboard_task_role_arn" {
   description = "ARN of the dashboard ECS task role"
   value       = aws_iam_role.dashboard.arn
 }
+
+output "database_init_execution_role_arn" {
+  description = "Execution role for the one-off database initialisation task"
+  value       = aws_iam_role.database_init_execution.arn
+
+  depends_on = [
+    aws_iam_role_policy_attachment.database_init_execution,
+    aws_iam_role_policy.database_init_master_secret
+  ]
+}
+
+output "database_init_task_role_arn" {
+  description = "Application task role for database initialisation"
+  value       = aws_iam_role.database_init_task.arn
+
+  depends_on = [
+    aws_iam_role_policy.database_init_application_secrets
+  ]
+}
