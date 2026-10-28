@@ -27,4 +27,3 @@ output "cluster_name" {
 }
 
 # Dedicated security group for the one-off database initialisation task.
-
