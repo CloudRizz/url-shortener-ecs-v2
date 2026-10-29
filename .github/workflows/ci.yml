@@ -148,3 +148,29 @@ jobs:
       - name: Run dashboard tests
         working-directory: services/dashboard
         run: go test -v ./...
+
+      # Install Go and cache the dashboard's dependencies
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: services/dashboard/go.mod
+          cache-dependency-path: services/dashboard/go.sum
+
+        # Scan Git history for accidentally committed secrets
+  secret-scanning:
+    name: Gitleaks Secret Scanning
+    runs-on: ubuntu-latest
+
+    steps:
+      # Checkout complete Git history for secret scanning
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Detect passwords, API keys and tokens in Git history
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
