@@ -126,3 +126,24 @@ jobs:
       - name: Clean up PostgreSQL
         if: always()
         run: docker compose down --volumes --remove-orphans
+
+          # Run Go dashboard tests independently of the database integration tests
+  dashboard-tests:
+    name: Go Dashboard Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      # Download the repository onto the runner
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Install the Go version specified by the dashboard module
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: services/dashboard/go.mod
+
+      # Run all dashboard tests from its Go module directory
+      - name: Run dashboard tests
+        working-directory: services/dashboard
+        run: go test -v ./...
