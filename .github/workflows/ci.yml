@@ -154,9 +154,10 @@ jobs:
         uses: actions/setup-go@v6
         with:
           go-version-file: services/dashboard/go.mod
-          cache-dependency-path: services/dashboard/go.sum
+          # Disbale caching to avoid dependency restore conflicts
+          cache: false
 
-        # Scan Git history for accidentally committed secrets
+  # Scan Git history for accidentally committed secrets
   secret-scanning:
     name: Gitleaks Secret Scanning
     runs-on: ubuntu-latest
