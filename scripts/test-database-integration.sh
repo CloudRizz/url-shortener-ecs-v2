@@ -80,5 +80,16 @@ docker run --rm \
         python -m pytest tests/security/test_database_permissions.py \
             -v -p no:cacheprovider
     '
+# Run the Go worker idempotency test against the temporary PostgreSQL database
+echo "Running Go worker idempotency test..."
+
+docker run --rm \
+    --network "$DB_NETWORK" \
+    -v "$PWD/services/worker:/app:ro" \
+    -w /app \
+    -e PGPASSWORD="$DB_PASSWORD" \
+    -e "DATABASE_URL=postgres://app@postgres:5432/${TEST_DB}?sslmode=disable" \
+    golang:1.25 \
+    go test -v -count=1 -run '^TestProcessClickEventIdempotency$' ./...
 
 echo "Database security validation passed."

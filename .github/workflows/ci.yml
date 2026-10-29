@@ -70,12 +70,60 @@ jobs:
         with:
           python-version: "3.12"
 
-            # Install application dependencies and the pytest test runner
+      # Install application dependencies and the pytest test runner
       - name: Install Python dependencies
         run: |
           python -m pip install -r app/requirements.txt
           python -m pip install pytest
 
-                # Run FastAPI unit tests and display detailed results
+      # Run FastAPI unit tests and display detailed results
       - name: Run Python API tests
         run: python -m pytest app/tests/test_api.py -v
+
+  # Run PostgreSQL security and Go worker integration tests
+  database-integration:
+    name: Database Integration Tests
+    runs-on: ubuntu-latest
+
+    # Provide the local-only API key required by Docker Compose
+    env:
+      DASHBOARD_API_KEY: ci-testing-only
+
+    steps:
+      # Download the repository onto the GitHub runner
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Start PostgreSQL 16 without starting the other application services
+      - name: Start PostgreSQL
+        run: docker compose up -d postgres
+
+      # Run PostgreSQL permission tests and Go worker idempotency tests
+      - name: Run database integration tests
+        run: bash scripts/test-database-integration.sh
+
+      # Clean up PostgreSQL containers and volumes even if tests fail
+      - name: Clean up PostgreSQL
+        if: always()
+        run: docker compose down --volumes --remove-orphans
+
+
+      # Wait until PostgreSQL is accepting connections
+      - name: Wait for PostgreSQL
+        run: |
+          for i in {1..30}; do
+            # Display the current readiness attempt
+            echo "PostgreSQL readiness check: $i/30"
+
+            # Exit successfully when PostgreSQL is ready
+            if docker compose exec -T postgres \
+              sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'; then
+              exit 0
+            fi
+
+            # Wait before checking again
+            sleep 2
+          done
+
+          # Fail CI when PostgreSQL cannot become ready
+          exit 1
