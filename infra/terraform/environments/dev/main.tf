@@ -104,25 +104,27 @@ module "sqs" {
 # 6. IAM Roles and Permissions
 # ============================================================
 
-# Create separate execution and task roles with least-privilege access.
+# Create least-privilege IAM roles for ECS services and database initialisation.
 module "iam" {
   source = "../../modules/iam"
 
   project_name = "url-shortener-ecs-v2"
   environment  = "dev"
 
+  # Grant the worker access to its SQS queue.
   sqs_queue_arn = module.sqs.queue_arn
 
+  # Restrict ECR access to our three application repositories.
   ecr_repository_arns = [
     module.ecr.repository_arns["api"],
     module.ecr.repository_arns["worker"],
     module.ecr.repository_arns["dashboard"]
   ]
 
-  # Allow ECS to retrieve only explicitly configured secrets.
-  # compact() removes null values before passing ARNs to IAM.
+  # Enable creation of the ECS execution-role secrets policy.
   enable_execution_secrets_policy = true
 
+  # Grant ECS access only to the specified application secrets.
   execution_secret_arns = compact([
     aws_secretsmanager_secret.application["dashboard-api-key"].arn,
     aws_secretsmanager_secret.application["api-database-url"].arn,
@@ -130,14 +132,14 @@ module "iam" {
     aws_secretsmanager_secret.application["dashboard-database-url"].arn
   ])
 
+  # Allow database initialisation to retrieve the RDS master secret.
   database_init_master_secret_arn = module.rds.master_secret_arn
 
+  # Allow database initialisation to manage application credential secrets.
   database_init_application_secret_arns = [
     for secret in aws_secretsmanager_secret.application : secret.arn
   ]
-
 }
-
 
 # ============================================================
 # 7. ACM TLS Certificate

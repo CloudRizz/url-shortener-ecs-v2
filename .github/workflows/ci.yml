@@ -1,0 +1,57 @@
+# Name displayed in GitHub Actions
+name: CI - Quality Gates
+
+# Run CI automatically whenever code is pushed
+on:
+  push:
+
+  # Validate pull before merging into main
+  pull_request:
+    branches: 
+      - main
+
+# Restrict GitHub token access
+permissions:
+  contents: read
+
+jobs:
+  # Validate our Terraform configuration
+  terraform:
+    name: Terraform Checks
+
+    # Use a GitHub-hosted Ubuntu runner
+    runs-on: ubuntu-latest
+
+    steps:
+      # Download repository code onto the runner
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      
+      # Check GitHub Actions workflows for syntax and configuration errors
+      - name: Lint GitHub Actions workflows
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/repo:ro" \
+            -w /repo \
+            rhysd/actionlint:latest
+
+      # Install a consistent Terraform version
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.14.7"
+
+      # Check Terraform fmt across all modules - (-check) flag checks without reformatting
+      - name: Check Terraform formatting
+        run: terraform fmt -check -recursive infra/terraform
+
+      # Initialise terraform without connecting to our remote s3 backend
+      - name: Initialise Terraform
+        run: terraform -chdir=infra/terraform/environments/dev init -backend=false -input=false
+
+      # Validate Terraform configuration without deploying infrastructure
+      - name: Validate Terraform
+        run: terraform -chdir=infra/terraform/environments/dev validate -no-color
+
+
+
