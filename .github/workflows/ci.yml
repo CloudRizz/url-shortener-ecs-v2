@@ -98,17 +98,7 @@ jobs:
       - name: Start PostgreSQL
         run: docker compose up -d postgres
 
-      # Run PostgreSQL permission tests and Go worker idempotency tests
-      - name: Run database integration tests
-        run: bash scripts/test-database-integration.sh
-
-      # Clean up PostgreSQL containers and volumes even if tests fail
-      - name: Clean up PostgreSQL
-        if: always()
-        run: docker compose down --volumes --remove-orphans
-
-
-      # Wait until PostgreSQL is accepting connections
+        # Wait until PostgreSQL is accepting connections
       - name: Wait for PostgreSQL
         run: |
           for i in {1..30}; do
@@ -127,3 +117,12 @@ jobs:
 
           # Fail CI when PostgreSQL cannot become ready
           exit 1
+
+      # Run PostgreSQL permission tests and Go worker idempotency tests
+      - name: Run database integration tests
+        run: bash scripts/test-database-integration.sh
+
+      # Clean up PostgreSQL containers and volumes even if tests fail
+      - name: Clean up PostgreSQL
+        if: always()
+        run: docker compose down --volumes --remove-orphans
