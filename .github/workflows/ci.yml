@@ -142,6 +142,7 @@ jobs:
         uses: actions/setup-go@v6
         with:
           go-version-file: services/dashboard/go.mod
+          cache-dependency-path: services/dashboard/go.sum
 
       # Run all dashboard tests from its Go module directory
       - name: Run dashboard tests
