@@ -54,4 +54,28 @@ jobs:
         run: terraform -chdir=infra/terraform/environments/dev validate -no-color
 
 
+  # Run Python API tests independently of Terraform checks
+  python-tests:
+    name: Python API Tests
+    runs-on: ubuntu-latest
 
+    steps:
+      # Download application code onto the runner
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Install Python 3.12 for reproducible testing
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+            # Install application dependencies and the pytest test runner
+      - name: Install Python dependencies
+        run: |
+          python -m pip install -r app/requirements.txt
+          python -m pip install pytest
+
+                # Run FastAPI unit tests and display detailed results
+      - name: Run Python API tests
+        run: python -m pytest app/tests/test_api.py -v
