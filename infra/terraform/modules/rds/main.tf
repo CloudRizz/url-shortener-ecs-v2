@@ -27,7 +27,6 @@ resource "aws_security_group" "postgres" {
   }
 }
 
-# Allow PostgreSQL access only from the API and worker security groups.
 # Allow PostgreSQL access only from authorised ECS task security groups.
 resource "aws_vpc_security_group_ingress_rule" "postgres" {
   for_each = var.allowed_security_group_ids
@@ -54,6 +53,18 @@ resource "aws_db_instance" "postgres" {
   engine_version = var.engine_version
   instance_class = var.instance_class
 
+  # Apply our custom PostgreSQL logging settings.
+  parameter_group_name = aws_db_parameter_group.postgres.name
+
+  # Apply eligible PostgreSQL minor-version upgrades during maintenance windows.
+  auto_minor_version_upgrade = true
+
+  # Export PostgreSQL errors and engine upgrade logs to CloudWatch.
+  enabled_cloudwatch_logs_exports = ["postgresql", "upgrade"]
+
+  # Create CloudWatch log groups before enabling database log exports.
+  depends_on = [aws_cloudwatch_log_group.postgres]
+
   allocated_storage = var.allocated_storage
   storage_type      = "gp3"
   storage_encrypted = true
@@ -73,6 +84,7 @@ resource "aws_db_instance" "postgres" {
   # Use Single-AZ for development and retain automated backups.
   multi_az                = var.multi_az
   backup_retention_period = var.backup_retention_period
+  copy_tags_to_snapshot   = true
 
   # Protect against accidental deletion.
   deletion_protection       = var.deletion_protection
@@ -88,5 +100,23 @@ resource "aws_db_instance" "postgres" {
 
   tags = {
     Name = "${var.name_prefix}-postgres"
+  }
+}
+
+# ============================================================
+# 4. RDS CloudWatch Logs
+# ============================================================
+
+# Retain PostgreSQL and upgrade logs for seven days.
+resource "aws_cloudwatch_log_group" "postgres" {
+  # checkov:skip=CKV_AWS_158:CloudWatch default encryption is used in cost-controlled development; customer-managed KMS is a production hardening option.
+
+  for_each = toset(["postgresql", "upgrade"])
+
+  name              = "/aws/rds/instance/${var.name_prefix}-postgres/${each.key}"
+  retention_in_days = var.log_retention_days
+
+  tags = {
+    Name = "${var.name_prefix}-${each.key}-logs"
   }
 }

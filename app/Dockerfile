@@ -41,6 +41,7 @@ RUN groupadd --system appgroup \
 # Configure Python environment and application port
 ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
     PORT=8080
 
 # Run the application without root privileges

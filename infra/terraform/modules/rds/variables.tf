@@ -80,3 +80,18 @@ variable "skip_final_snapshot" {
   type        = bool
   default     = false
 }
+
+# Number of days to retain RDS PostgreSQL and upgrade logs.
+variable "log_retention_days" {
+  description = "CloudWatch retention period for RDS logs"
+  type        = number
+  default     = 7
+
+  validation {
+    condition = contains(
+      [1, 3, 5, 7, 14, 30, 60, 90, 365],
+      var.log_retention_days
+    )
+    error_message = "Choose a supported CloudWatch Logs retention period."
+  }
+}

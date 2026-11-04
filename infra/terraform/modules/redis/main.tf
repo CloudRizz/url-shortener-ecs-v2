@@ -48,6 +48,8 @@ resource "aws_vpc_security_group_ingress_rule" "redis" {
 
 # Deploy one encrypted Redis node without replicas.
 resource "aws_elasticache_replication_group" "redis" {
+  # Checkov does not recognise the write-only auth_token_wo argument.
+  #checkov:skip=CKV_AWS_31:Redis AUTH uses auth_token_wo with TLS to avoid storing credentials in Terraform state
   replication_group_id = "${var.name_prefix}-redis"
   description          = "Redis cache for URL Shortener API"
 
@@ -65,6 +67,10 @@ resource "aws_elasticache_replication_group" "redis" {
 
   at_rest_encryption_enabled = true
   transit_encryption_enabled = true
+
+  # Require Redis authentication without storing the password in Terraform state.
+  auth_token_wo         = var.auth_token
+  auth_token_wo_version = var.auth_token_version
 
   snapshot_retention_limit = 0
   apply_immediately        = false

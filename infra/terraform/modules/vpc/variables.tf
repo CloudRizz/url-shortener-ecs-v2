@@ -33,3 +33,15 @@ variable "private_subnet_cidrs" {
   description = "CIDR blocks for the private subnets"
   type        = list(string)
 }
+
+# Configurable CloudWatch log retention.
+variable "log_retention_days" {
+  description = "CloudWatch log retention in days"
+  type        = number
+  default     = 7
+
+  validation {
+    condition     = contains([1, 3, 5, 7, 14, 30, 60, 90, 365], var.log_retention_days)
+    error_message = "Choose a supported CloudWatch Logs retention period."
+  }
+}

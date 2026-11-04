@@ -3,6 +3,7 @@
 # ============================================================
 
 resource "aws_cloudwatch_log_group" "database_init" {
+  # checkov:skip=CKV_AWS_158:CloudWatch default encryption is used in cost-controlled development; customer-managed KMS is a production hardening option.
   name              = "/ecs/${var.name_prefix}/database-init"
   retention_in_days = var.log_retention_days
 
@@ -34,6 +35,9 @@ resource "aws_ecs_task_definition" "database_init" {
       name      = "database-init"
       image     = "${var.image_repository_url}:${var.image_tag}"
       essential = true
+
+      # Prevent writes to the container root filesystem.
+      readonlyRootFilesystem = true
 
       environment = [
         {

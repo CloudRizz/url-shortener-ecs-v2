@@ -1,5 +1,8 @@
 FROM python:3.12-slim
 
+# Prevent Python from writing bytecode files at runtime.
+ENV PYTHONDONTWRITEBYTECODE=1
+
 WORKDIR /app
 
 RUN pip install --no-cache-dir psycopg2-binary==2.9.9 'boto3>=1.35,<2'

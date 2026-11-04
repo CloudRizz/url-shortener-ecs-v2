@@ -30,13 +30,32 @@ resource "aws_wafv2_web_acl" "main" {
     }
   }
 
+  # Block known malicious inputs, including Log4j exploit attempts.
+  rule {
+    name     = "known-bad"
+    priority = 10
+
+    override_action {
+      none {}
+    }
+
+    statement {
+      managed_rule_group_statement {
+        name        = "AWSManagedRulesKnownBadInputsRuleSet"
+        vendor_name = "AWS"
+      }
+    }
+
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "${var.name_prefix}-known-bad"
+      sampled_requests_enabled   = true
+    }
+  }
+
   # AWS-managed security rules.
   dynamic "rule" {
     for_each = {
-      known-bad = {
-        priority = 10
-        name     = "AWSManagedRulesKnownBadInputsRuleSet"
-      }
       sqli = {
         priority = 20
         name     = "AWSManagedRulesSQLiRuleSet"

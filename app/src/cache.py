@@ -9,6 +9,7 @@ CACHE_TTL = int(os.getenv("CACHE_TTL_SECONDS", "300"))
 
 _client = redis.Redis.from_url(
     os.getenv("REDIS_URL", "redis://redis:6379"),
+    password=os.getenv("REDIS_AUTH_TOKEN"),
     decode_responses=True,
     socket_connect_timeout=1,
     socket_timeout=1,

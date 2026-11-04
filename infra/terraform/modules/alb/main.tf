@@ -46,12 +46,23 @@ resource "aws_vpc_security_group_egress_rule" "dashboard" {
 
 # Internet-facing ALB across two public subnets.
 resource "aws_lb" "main" {
+  # Checkov cannot resolve the WAF association across our Terraform modules.
+  #checkov:skip=CKV2_AWS_28:WAF association managed in modules/waf/main.tf via module.waf.alb_arn
   name               = "${var.name_prefix}-alb"
   internal           = false
   load_balancer_type = "application"
 
   security_groups = [aws_security_group.alb.id]
   subnets         = var.public_subnet_ids
+
+  # Send ALB access logs to our dedicated S3 bucket.
+  access_logs {
+    bucket  = aws_s3_bucket.alb_access_logs.id
+    enabled = true
+  }
+
+  # Ensure S3 log delivery permissions exist before enabling logging.
+  depends_on = [aws_s3_bucket_policy.alb_access_logs]
 
   # Prevent accidental deletion in production.
   enable_deletion_protection = var.environment == "prod"

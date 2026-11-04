@@ -14,7 +14,11 @@ data "aws_prefix_list" "s3" {
 # ============================================================
 
 # Create the Fargate cluster with optional Container Insights.
+# Development environment keeps Container Insights optional to control
+# CloudWatch monitoring costs. Application logs remain enabled.
+
 resource "aws_ecs_cluster" "main" {
+  # checkov:skip=CKV_AWS_65:Container Insights is optional for cost-controlled development.
   name = "${var.name_prefix}-cluster"
 
   setting {
@@ -185,6 +189,8 @@ resource "aws_ecs_task_definition" "api" {
       name      = "api"
       image     = var.api_image
       essential = true
+      # Prevent writes to the API container's root filesystem.
+      readonlyRootFilesystem = true
       environment = [
         {
           name  = "SQS_QUEUE_URL"
@@ -196,13 +202,21 @@ resource "aws_ecs_task_definition" "api" {
         }
       ]
 
-      # Inject the database connection string securely at task startup.
-      secrets = var.api_database_secret_arn == null ? [] : [
-        {
-          name      = "DATABASE_URL"
-          valueFrom = var.api_database_secret_arn
-        }
-      ]
+      # Inject database and Redis credentials securely from Secrets Manager.
+      secrets = concat(
+        var.api_database_secret_arn == null ? [] : [
+          {
+            name      = "DATABASE_URL"
+            valueFrom = var.api_database_secret_arn
+          }
+        ],
+        var.redis_auth_secret_arn == null ? [] : [
+          {
+            name      = "REDIS_AUTH_TOKEN"
+            valueFrom = var.redis_auth_secret_arn
+          }
+        ]
+      )
 
       portMappings = [
         {
@@ -315,6 +329,11 @@ resource "aws_ecs_task_definition" "dashboard" {
       name      = "dashboard"
       image     = var.dashboard_image
       essential = true
+
+
+      # Prevent modifications to the container root filesystem
+      readonlyRootFilesystem = true
+
       # Inject dashboard authentication from AWS Secrets Manager.
       # No secret value is stored in Terraform.
       # Inject dashboard authentication and read-only database credentials.
@@ -357,13 +376,13 @@ resource "aws_ecs_task_definition" "dashboard" {
   }
 }
 
-
 # ============================================================
 # 12. CloudWatch Log Groups
 # ============================================================
 
 # Create separate log groups with configurable retention for each service.
 resource "aws_cloudwatch_log_group" "services" {
+  # checkov:skip=CKV_AWS_158:CloudWatch default encryption is used in cost-controlled development; customer-managed KMS is a production hardening option.
   for_each = toset([
     "api",
     "worker",

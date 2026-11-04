@@ -44,3 +44,17 @@ variable "port" {
   type        = number
   default     = 6379
 }
+
+# Accept the Redis password without storing it in Terraform state.
+variable "auth_token" {
+  description = "Redis authentication token."
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+}
+
+# Track authentication token changes without exposing its value.
+variable "auth_token_version" {
+  description = "Version number used to update the Redis authentication token."
+  type        = number
+}

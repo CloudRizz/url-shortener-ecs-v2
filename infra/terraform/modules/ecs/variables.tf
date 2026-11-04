@@ -129,13 +129,17 @@ variable "vpc_cidr" {
 }
 
 # Retention period for ECS application logs.
+# Development uses 7 days; production can use 365 days.
 variable "log_retention_days" {
   description = "Number of days to retain ECS application logs"
   type        = number
   default     = 7
 
   validation {
-    condition     = contains([1, 3, 5, 7, 14, 30, 60, 90], var.log_retention_days)
+    condition = contains(
+      [1, 3, 5, 7, 14, 30, 60, 90, 365],
+      var.log_retention_days
+    )
     error_message = "Choose a supported CloudWatch Logs retention period."
   }
 }
@@ -230,4 +234,11 @@ variable "redis_url" {
 variable "sqs_queue_url" {
   description = "SQS queue URL used by the API and worker."
   type        = string
+}
+
+# Accept the Redis authentication secret ARN for secure ECS injection.
+variable "redis_auth_secret_arn" {
+  description = "Secrets Manager ARN containing the Redis authentication token."
+  type        = string
+  default     = null
 }

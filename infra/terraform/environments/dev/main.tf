@@ -5,19 +5,8 @@
 
 # Region: eu-west-2 | Private ECS | No NAT Gateway
 
-
 # ============================================================
-# 1. AWS Availability Zones
-# ============================================================
-
-# Retrieve available AWS Availability Zones.
-data "aws_availability_zones" "available" {
-  state = "available"
-}
-
-
-# ============================================================
-# 2. VPC Networking
+# 1. VPC Networking
 # ============================================================
 
 # Create public ALB subnets and private application subnets.
@@ -40,7 +29,7 @@ module "vpc" {
 
 
 # ============================================================
-# 3. VPC Endpoints
+# 2. VPC Endpoints
 # ============================================================
 
 # Provide private ECR, S3, SQS, CloudWatch and Secrets Manager connectivity.
@@ -59,7 +48,7 @@ module "vpc_endpoints" {
 
 
 # ============================================================
-# 4. Amazon ECR
+# 3. Amazon ECR
 # ============================================================
 
 # Create three immutable container repositories with image scanning.
@@ -82,7 +71,7 @@ module "ecr" {
 
 
 # ============================================================
-# 5. Amazon SQS
+# 4. Amazon SQS
 # ============================================================
 
 # Configure asynchronous click processing with a dead-letter queue.
@@ -101,7 +90,7 @@ module "sqs" {
 
 
 # ============================================================
-# 6. IAM Roles and Permissions
+# 5. IAM Roles and Permissions
 # ============================================================
 
 # Create least-privilege IAM roles for ECS services and database initialisation.
@@ -129,7 +118,8 @@ module "iam" {
     aws_secretsmanager_secret.application["dashboard-api-key"].arn,
     aws_secretsmanager_secret.application["api-database-url"].arn,
     aws_secretsmanager_secret.application["worker-database-url"].arn,
-    aws_secretsmanager_secret.application["dashboard-database-url"].arn
+    aws_secretsmanager_secret.application["dashboard-database-url"].arn,
+    aws_secretsmanager_secret.redis_auth.arn
   ])
 
   # Allow database initialisation to retrieve the RDS master secret.
@@ -142,7 +132,7 @@ module "iam" {
 }
 
 # ============================================================
-# 7. ACM TLS Certificate
+# 6. ACM TLS Certificate
 # ============================================================
 
 # Issue a DNS-validated certificate for the API and dashboard.
@@ -161,7 +151,7 @@ module "acm" {
 
 
 # ============================================================
-# 8. Application Load Balancer
+# 7. Application Load Balancer
 # ============================================================
 
 # Route public HTTPS traffic to private API and dashboard services.
@@ -192,7 +182,7 @@ module "alb" {
 
 
 # ============================================================
-# 9. ECS Fargate
+# 8. ECS Fargate
 # ============================================================
 
 # Run API, worker and dashboard services in private subnets.
@@ -214,6 +204,9 @@ module "ecs" {
   # Application service configuration.
   sqs_queue_url = module.sqs.queue_url
   redis_url     = "rediss://${module.redis.endpoint}:${module.redis.port}"
+
+  # Reference the Redis password stored securely in Secrets Manager.
+  redis_auth_secret_arn = aws_secretsmanager_secret.redis_auth.arn
 
   # ALB target groups for public-facing services.
   api_target_group_arn       = module.alb.api_target_group_arn
@@ -254,7 +247,7 @@ module "ecs" {
 
 
 # ============================================================
-# 10. RDS PostgreSQL
+# 9. RDS PostgreSQL
 # ============================================================
 
 # Deploy encrypted PostgreSQL privately with ECS-only database access.
@@ -283,7 +276,7 @@ module "rds" {
 
 
 # ============================================================
-# 11. ElastiCache Redis
+# 10. ElastiCache Redis
 # ============================================================
 
 # Deploy a private Redis cache accessible only by the API.
@@ -300,11 +293,16 @@ module "redis" {
   node_type      = "cache.t4g.micro"
   engine_version = "7.1"
   port           = 6379
+
+  # Retrieve the Redis password securely from Secrets Manager.
+  auth_token = ephemeral.aws_secretsmanager_secret_version.redis_auth.secret_string
+
+  # Keep the ElastiCache password version aligned with Secrets Manager.
+  auth_token_version = aws_secretsmanager_secret_version.redis_auth.secret_string_wo_version
 }
 
-
 # ============================================================
-# 12. AWS WAF - Protect public Application Load Balancer
+# 11. AWS WAF - Protect public Application Load Balancer
 # ============================================================
 module "waf" {
   source = "../../modules/waf"
@@ -316,7 +314,7 @@ module "waf" {
 
 
 # ============================================================
-# 13. Route 53 - Application DNS
+# 12. Route 53 - Application DNS
 # ============================================================
 
 resource "aws_route53_record" "application" {
@@ -338,7 +336,7 @@ resource "aws_route53_record" "application" {
 
 
 # ============================================================
-# 14. Application Secrets - AWS Secrets Manager
+# 13. Application Secrets - AWS Secrets Manager
 # ============================================================
 
 # Terraform owns secret resources, not their secret values.
@@ -366,9 +364,42 @@ resource "aws_secretsmanager_secret" "application" {
   }
 }
 
+# Store Redis authentication credentials separately from database secrets.
+resource "aws_secretsmanager_secret" "redis_auth" {
+  name        = "urlsv2-dev/redis-auth-token"
+  description = "Redis authentication token for URL Shortener ECS V2"
+
+  # Allow complete cleanup during development teardown.
+  recovery_window_in_days = 0
+
+  tags = {
+    Project     = "url-shortener-ecs-v2"
+    Environment = "dev"
+    ManagedBy   = "Terraform"
+  }
+}
+
+# Generate a strong Redis password without storing it in Terraform state.
+ephemeral "random_password" "redis_auth" {
+  length  = 48
+  special = false
+}
+
+# Store the generated Redis password without exposing it in Terraform state.
+resource "aws_secretsmanager_secret_version" "redis_auth" {
+  secret_id = aws_secretsmanager_secret.redis_auth.id
+
+  secret_string_wo         = ephemeral.random_password.redis_auth.result
+  secret_string_wo_version = 1
+}
+
+# Retrieve the stored Redis password without exposing it in Terraform state.
+ephemeral "aws_secretsmanager_secret_version" "redis_auth" {
+  secret_id = aws_secretsmanager_secret_version.redis_auth.secret_id
+}
 
 # ============================================================
-# Database Initialisation - One-off ECS Task
+# 14.Database Initialisation - One-off ECS Task
 # ============================================================
 
 module "database_init" {

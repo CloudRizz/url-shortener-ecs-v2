@@ -12,6 +12,21 @@ resource "aws_vpc" "main" {
   }
 }
 
+# Restrict the VPC default security group to deny all traffic.
+resource "aws_default_security_group" "default" {
+  vpc_id = aws_vpc.main.id
+
+  # Do not allow inbound connections.
+  ingress = []
+
+  # Do not allow outbound connections.
+  egress = []
+
+  tags = {
+    Name = "${var.project_name}-${var.environment}-default-sg"
+  }
+}
+
 # Create public subnets across two Availability Zones
 resource "aws_subnet" "public" {
   count = length(var.public_subnet_cidrs)
@@ -21,7 +36,7 @@ resource "aws_subnet" "public" {
   availability_zone = var.availability_zones[count.index]
 
   # Allow public IP assignment for resources launched in public subnegrep 'cidr_block =' infra/terraform/modules/vpc/main.tfts
-  map_public_ip_on_launch = true
+  map_public_ip_on_launch = false
 
   tags = {
     Name = "${var.project_name}-${var.environment}-public-${count.index + 1}"
