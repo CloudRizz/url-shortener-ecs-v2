@@ -110,6 +110,7 @@ resource "aws_db_instance" "postgres" {
 # Retain PostgreSQL and upgrade logs for seven days.
 resource "aws_cloudwatch_log_group" "postgres" {
   # checkov:skip=CKV_AWS_158:CloudWatch default encryption is used in cost-controlled development; customer-managed KMS is a production hardening option.
+  # checkov:skip=CKV_AWS_338:Seven-day log retention is intentional for the temporary development environment.
 
   for_each = toset(["postgresql", "upgrade"])
 

@@ -4,6 +4,7 @@
 
 resource "aws_cloudwatch_log_group" "database_init" {
   # checkov:skip=CKV_AWS_158:CloudWatch default encryption is used in cost-controlled development; customer-managed KMS is a production hardening option.
+  # checkov:skip=CKV_AWS_338:Seven-day log retention is intentional for the temporary development environment.
   name              = "/ecs/${var.name_prefix}/database-init"
   retention_in_days = var.log_retention_days
 

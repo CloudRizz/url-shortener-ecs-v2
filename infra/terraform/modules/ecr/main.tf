@@ -1,6 +1,7 @@
 
 # Create one ECR repository for each application service.
 resource "aws_ecr_repository" "services" {
+  # checkov:skip=CKV_AWS_136:ECR uses AES256 encryption for cost-controlled development; customer-managed KMS is a production hardening option.
   for_each = var.service_names
 
   name = "${var.project_name}-${var.environment}-${each.key}"
