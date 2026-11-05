@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # Use Go 1.23 to compile the dashboard application
-FROM golang:1.23-bookworm AS builder
+FROM golang:1.27.3-bookworm AS builder
 
 # Set the working directory for compilation
 WORKDIR /build
