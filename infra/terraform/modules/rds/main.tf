@@ -47,6 +47,9 @@ resource "aws_vpc_security_group_ingress_rule" "postgres" {
 
 # Create an encrypted PostgreSQL 16 database in private subnets.
 resource "aws_db_instance" "postgres" {
+  # checkov:skip=CKV_AWS_118:Enhanced monitoring disabled to control temporary development costs.
+  # checkov:skip=CKV_AWS_353:Performance Insights disabled for the cost-controlled development environment.
+  # checkov:skip=CKV_AWS_161:Development application uses Secrets Manager database credentials rather than IAM database authentication.
   identifier = "${var.name_prefix}-postgres"
 
   engine         = "postgres"

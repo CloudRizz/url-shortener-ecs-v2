@@ -1,5 +1,9 @@
 # Store Application Load Balancer access logs in a dedicated S3 bucket.
 resource "aws_s3_bucket" "alb_access_logs" {
+  # checkov:skip=CKV_AWS_145:ALB access logs require SSE-S3 encryption rather than SSE-KMS.
+  # checkov:skip=CKV_AWS_144:Cross-region replication is not required for disposable development ALB logs.
+  # checkov:skip=CKV_AWS_18:Avoid recursive S3 server access logging for the dedicated ALB log destination.
+  # checkov:skip=CKV2_AWS_62:S3 event notifications are not required for ALB access log processing.
   bucket_prefix = "${var.name_prefix}-alb-logs-"
 
   # Allow log objects to be deleted during development teardown.
@@ -7,6 +11,15 @@ resource "aws_s3_bucket" "alb_access_logs" {
 
   tags = {
     Name = "${var.name_prefix}-alb-access-logs"
+  }
+}
+
+# Preserve previous versions of ALB access log objects.
+resource "aws_s3_bucket_versioning" "alb_access_logs" {
+  bucket = aws_s3_bucket.alb_access_logs.id
+
+  versioning_configuration {
+    status = "Enabled"
   }
 }
 
@@ -50,6 +63,9 @@ resource "aws_s3_bucket_lifecycle_configuration" "alb_access_logs" {
 
     expiration {
       days = 7
+    }
+    noncurrent_version_expiration {
+      noncurrent_days = 7
     }
   }
 }

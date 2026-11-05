@@ -343,6 +343,7 @@ resource "aws_route53_record" "application" {
 # Values will be populated securely during database bootstrap.
 
 resource "aws_secretsmanager_secret" "application" {
+  # checkov:skip=CKV2_AWS_57:Automatic rotation is deferred for temporary development; credential changes require coordinated application updates.
   # checkov:skip=CKV_AWS_149:Secrets use the AWS-managed aws/secretsmanager KMS key in development; customer-managed KMS is optional.
   for_each = toset([
     "api-database-url",
@@ -367,6 +368,7 @@ resource "aws_secretsmanager_secret" "application" {
 
 # Store Redis authentication credentials separately from database secrets.
 resource "aws_secretsmanager_secret" "redis_auth" {
+  # checkov:skip=CKV2_AWS_57:Automatic rotation is deferred for temporary development; credential changes require coordinated application updates.
   # checkov:skip=CKV_AWS_149:Secrets use the AWS-managed aws/secretsmanager KMS key in development; customer-managed KMS is optional.
   name        = "urlsv2-dev/redis-auth-token"
   description = "Redis authentication token for URL Shortener ECS V2"

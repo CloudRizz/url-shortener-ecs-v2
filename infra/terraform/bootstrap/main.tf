@@ -1,5 +1,9 @@
 # Create a uniquely named S3 bucket for Terraform remote state
 resource "aws_s3_bucket" "terraform_state" {
+  # checkov:skip=CKV_AWS_145:Terraform state uses SSE-S3 encryption for this development project.
+  # checkov:skip=CKV_AWS_144:Cross-region replication is deferred for the development state bucket.
+  # checkov:skip=CKV_AWS_18:Dedicated S3 server access logging is not configured for this development state bucket.
+  # checkov:skip=CKV2_AWS_62:S3 event notifications are not required for the development state bucket.
   bucket = "url-shortener-ecs-v2-tfstate-241533134898"
 
   # Prevent accidental destruction of the Terraform state bucket
@@ -18,6 +22,28 @@ resource "aws_s3_bucket_versioning" "terraform_state" {
 
   versioning_configuration {
     status = "Enabled"
+  }
+}
+
+# Retain previous Terraform state versions for recovery.
+resource "aws_s3_bucket_lifecycle_configuration" "terraform_state" {
+  bucket = aws_s3_bucket.terraform_state.id
+
+  rule {
+    id     = "cleanup-old-state-versions"
+    status = "Enabled"
+
+    filter {
+      prefix = ""
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 90
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
   }
 }
 

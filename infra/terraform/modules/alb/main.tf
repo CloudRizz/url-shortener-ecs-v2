@@ -77,6 +77,7 @@ resource "aws_lb" "main" {
 
 # Target group for the Python API.
 resource "aws_lb_target_group" "api" {
+  # checkov:skip=CKV_AWS_378:TLS terminates at the public ALB; backend HTTP is restricted to private ECS targets in development.
   name        = "${var.name_prefix}-api"
   port        = var.api_port
   protocol    = "HTTP"
@@ -101,6 +102,7 @@ resource "aws_lb_target_group" "api" {
 
 # Target group for the Go dashboard.
 resource "aws_lb_target_group" "dashboard" {
+  # checkov:skip=CKV_AWS_378:TLS terminates at the public ALB; backend HTTP is restricted to private ECS targets in development.
   name        = "${var.name_prefix}-dashboard"
   port        = var.dashboard_port
   protocol    = "HTTP"
