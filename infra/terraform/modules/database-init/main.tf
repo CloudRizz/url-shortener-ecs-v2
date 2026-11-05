@@ -120,6 +120,7 @@ resource "aws_ecs_task_definition" "database_init" {
 # ============================================================
 
 resource "aws_security_group" "database_init" {
+  # checkov:skip=CKV2_AWS_5:Security group is attached at runtime when the one-off ECS Fargate task is launched.
   name        = "${var.name_prefix}-database-init-sg"
   description = "Security group for one-off database initialisation"
   vpc_id      = var.vpc_id
