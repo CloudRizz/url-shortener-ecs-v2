@@ -180,3 +180,48 @@ jobs:
       - name: Clean up PostgreSQL
         if: always()
         run: docker compose down --volumes --remove-orphans
+
+        
+  # 7. Scan Docker images for vulnerabilities
+  trivy:
+    name: Trivy - ${{ matrix.service.name }}
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - name: api
+            dockerfile: app/Dockerfile
+
+          - name: worker
+            dockerfile: services/worker/Dockerfile
+
+          - name: dashboard
+            dockerfile: services/dashboard/Dockerfile
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Build each image locally
+      - name: Build Docker image
+        run: |
+          docker build \
+            -f "${{ matrix.service.dockerfile }}" \
+            -t "url-shortener-${{ matrix.service.name }}:ci" \
+            .
+
+      # Scan the image for known vulnerabilities
+      - name: Scan Docker image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: url-shortener-${{ matrix.service.name }}:ci
+          format: table
+          scanners: vuln
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: false
+          cache: "true"
