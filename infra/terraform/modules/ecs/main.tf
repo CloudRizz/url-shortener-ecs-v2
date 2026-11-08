@@ -411,6 +411,16 @@ resource "aws_ecs_service" "api" {
   launch_type   = "FARGATE"
   desired_count = var.api_desired_count
 
+  # Keep existing tasks running while replacements start.
+  deployment_minimum_healthy_percent = 100
+  deployment_maximum_percent         = 200
+
+  # Automatically roll back a failed rolling deployment.
+  deployment_circuit_breaker {
+    enable   = true
+    rollback = true
+  }
+
   health_check_grace_period_seconds = 60
 
   network_configuration {
@@ -444,6 +454,16 @@ resource "aws_ecs_service" "worker" {
   launch_type   = "FARGATE"
   desired_count = var.worker_desired_count
 
+  # Keep existing tasks running while replacements start.
+  deployment_minimum_healthy_percent = 100
+  deployment_maximum_percent         = 200
+
+  # Automatically roll back a failed rolling deployment.
+  deployment_circuit_breaker {
+    enable   = true
+    rollback = true
+  }
+
   network_configuration {
     subnets          = var.private_subnet_ids
     security_groups  = [aws_security_group.services["worker"].id]
@@ -468,6 +488,16 @@ resource "aws_ecs_service" "dashboard" {
 
   launch_type   = "FARGATE"
   desired_count = var.dashboard_desired_count
+
+  # Keep existing tasks running while replacements start.
+  deployment_minimum_healthy_percent = 100
+  deployment_maximum_percent         = 200
+
+  # Automatically roll back a failed rolling deployment.
+  deployment_circuit_breaker {
+    enable   = true
+    rollback = true
+  }
 
   health_check_grace_period_seconds = 60
 
