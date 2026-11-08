@@ -113,7 +113,8 @@ jobs:
       - name: Install Python dependencies
         run: |
           python -m pip install -r app/requirements.txt
-          python -m pip install pytest
+          python -m pip install pytest httpx2
+          python -m pip check
 
       # Run API unit tests
       - name: Run Python API tests
