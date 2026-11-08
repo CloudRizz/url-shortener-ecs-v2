@@ -26,4 +26,18 @@ output "cluster_name" {
   value       = aws_ecs_cluster.main.name
 }
 
-# Dedicated security group for the one-off database initialisation task.
+# ============================================================
+# ECS - Deployment Outputs
+# ============================================================
+
+# Export ECS service names for GitHub Actions deployments.
+# Using a map keeps the deployment workflow DRY.
+output "service_names" {
+  description = "ECS service names keyed by application service"
+
+  value = {
+    api       = aws_ecs_service.api.name
+    worker    = aws_ecs_service.worker.name
+    dashboard = aws_ecs_service.dashboard.name
+  }
+}
