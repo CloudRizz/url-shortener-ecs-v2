@@ -48,53 +48,7 @@ jobs:
       - name: Validate Terraform
         run: terraform -chdir=infra/terraform/environments/dev validate -no-color
 
-  # 2. Scan Terraform security
-  checkov:
-    name: Checkov Terraform Security Scan
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      # Install Python
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-
-      # Install tested Checkov version
-      - name: Install Checkov
-        run: python -m pip install checkov==3.3.19
-
-      # Fail on unsuppressed security findings
-      - name: Run Checkov
-        run: |
-          checkov -d infra/terraform \
-            --framework terraform \
-            --skip-download \
-            --compact
-
-  # 3. Scan for committed secrets
-  secret-scanning:
-    name: Gitleaks Secret Scanning
-    runs-on: ubuntu-latest
-
-    steps:
-      # Checkout complete Git history
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      # Detect exposed credentials
-      - name: Run Gitleaks
-        uses: gitleaks/gitleaks-action@v3
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GITLEAKS_ENABLE_COMMENTS: "false"
-
-  # 4. Test Python API
+  # 2. Test Python API
   python-tests:
     name: Python API Tests
     runs-on: ubuntu-latest
@@ -109,7 +63,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      # Install dependencies
+      # Install application and test dependencies
       - name: Install Python dependencies
         run: |
           python -m pip install -r app/requirements.txt
@@ -120,7 +74,7 @@ jobs:
       - name: Run Python API tests
         run: python -m pytest app/tests/test_api.py -v
 
-  # 5. Test Go dashboard
+  # 3. Test Go dashboard
   dashboard-tests:
     name: Go Dashboard Tests
     runs-on: ubuntu-latest
@@ -141,7 +95,7 @@ jobs:
         working-directory: services/dashboard
         run: go test -v ./...
 
-  # 6. Test PostgreSQL and Go worker
+  # 4. Test PostgreSQL and Go worker
   database-integration:
     name: Database Integration Tests
     runs-on: ubuntu-latest
@@ -177,52 +131,7 @@ jobs:
       - name: Run database integration tests
         run: bash scripts/test-database-integration.sh
 
-      # Remove test containers
+      # Remove test containers even if tests fail
       - name: Clean up PostgreSQL
         if: always()
         run: docker compose down --volumes --remove-orphans
-
-        
-  # 7. Scan Docker images for vulnerabilities
-  trivy:
-    name: Trivy - ${{ matrix.service.name }}
-    runs-on: ubuntu-latest
-
-    strategy:
-      fail-fast: false
-      matrix:
-        service:
-          - name: api
-            dockerfile: app/Dockerfile
-
-          - name: worker
-            dockerfile: services/worker/Dockerfile
-
-          - name: dashboard
-            dockerfile: services/dashboard/Dockerfile
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      # Build each image locally
-      - name: Build Docker image
-        run: |
-          docker build \
-            -f "${{ matrix.service.dockerfile }}" \
-            -t "url-shortener-${{ matrix.service.name }}:ci" \
-            .
-
-      # Scan the image for known vulnerabilities
-      - name: Scan Docker image
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          scan-type: image
-          image-ref: url-shortener-${{ matrix.service.name }}:ci
-          format: table
-          scanners: vuln
-          vuln-type: os,library
-          severity: HIGH,CRITICAL
-          exit-code: "1"
-          ignore-unfixed: false
-          cache: "true"

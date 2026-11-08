@@ -1,0 +1,97 @@
+name: Security - Quality Gates
+
+# Run security scans on pushes and pull requests
+on:
+  push:
+  pull_request:
+    branches:
+      - main
+
+# Restrict GitHub token permissions
+permissions:
+  contents: read
+
+jobs:
+  # 1. Scan Terraform security
+  checkov:
+    name: Checkov Terraform Security Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Checkov
+        run: python -m pip install checkov==3.3.19
+
+      - name: Run Checkov
+        run: |
+          checkov -d infra/terraform \
+            --framework terraform \
+            --skip-download \
+            --compact
+
+  # 2. Scan for committed secrets
+  secret-scanning:
+    name: Gitleaks Secret Scanning
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+
+  # 3. Scan Docker images for vulnerabilities
+  trivy:
+    name: Trivy - ${{ matrix.service.name }}
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - name: api
+            dockerfile: app/Dockerfile
+
+          - name: worker
+            dockerfile: services/worker/Dockerfile
+
+          - name: dashboard
+            dockerfile: services/dashboard/Dockerfile
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            -f "${{ matrix.service.dockerfile }}" \
+            -t "url-shortener-${{ matrix.service.name }}:ci" \
+            .
+
+      - name: Scan Docker image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: url-shortener-${{ matrix.service.name }}:ci
+          format: table
+          scanners: vuln
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: false
+          cache: "true"
+          
