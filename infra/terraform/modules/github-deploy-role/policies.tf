@@ -70,7 +70,7 @@ data "aws_iam_policy_document" "ecs_deploy" {
 
     resources = [
       for family in var.ecs_task_definition_families :
-      "arn:${data.aws_partition.current.partition}:ecs:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:task-definition/${family}:*"
+      "arn:${data.aws_partition.current.partition}:ecs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:task-definition/${family}:*"
     ]
   }
 
@@ -91,7 +91,7 @@ data "aws_iam_policy_document" "ecs_deploy" {
 
       values = [
         for family in var.ecs_task_definition_families :
-        "arn:${data.aws_partition.current.partition}:ecs:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:task-definition/${family}:*"
+        "arn:${data.aws_partition.current.partition}:ecs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:task-definition/${family}:*"
       ]
     }
   }
