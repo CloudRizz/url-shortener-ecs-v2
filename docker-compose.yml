@@ -46,7 +46,9 @@ services:
       start_period: 10s
 
   api:
-    build: ./app
+    build:
+      context: .
+      dockerfile: app/Dockerfile
     ports:
       - "8080:8080"
     environment:
@@ -75,7 +77,9 @@ services:
         condition: service_healthy
 
   worker:
-    build: ./services/worker
+    build:
+      context: .
+      dockerfile: services/worker/Dockerfile
 
     depends_on:
       postgres:
@@ -99,11 +103,12 @@ services:
       AWS_SECRET_ACCESS_KEY: test
 
   dashboard:
-    build: ./services/dashboard
+    build: { context: ., dockerfile: services/dashboard/Dockerfile }
     ports:
       - "8081:8081"
     environment:
       DATABASE_URL: postgres://app:localdev@postgres:5432/shortener?sslmode=disable
+      DASHBOARD_API_KEY: ${DASHBOARD_API_KEY:?Set DASHBOARD_API_KEY before starting the dashboard}
       PORT: "8081"
     depends_on:
       - postgres

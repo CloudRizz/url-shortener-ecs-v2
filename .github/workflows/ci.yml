@@ -1,0 +1,137 @@
+
+name: CI - Quality Gates
+
+# Run CI on pushes and pull requests to main
+on:
+  push:
+  pull_request:
+    branches:
+      - main
+
+# Restrict GitHub token permissions
+permissions:
+  contents: read
+
+jobs:
+  # 1. Validate Terraform and GitHub Actions
+  terraform:
+    name: Terraform Validation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Check workflow syntax
+      - name: Lint GitHub Actions workflows
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/repo:ro" \
+            -w /repo \
+            rhysd/actionlint:latest
+
+      # Install Terraform
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.14.7"
+
+      # Check Terraform formatting
+      - name: Check Terraform formatting
+        run: terraform fmt -check -recursive infra/terraform
+
+      # Initialise without connecting to remote state
+      - name: Initialise Terraform
+        run: terraform -chdir=infra/terraform/environments/dev init -backend=false -input=false
+
+      # Validate Terraform configuration
+      - name: Validate Terraform
+        run: terraform -chdir=infra/terraform/environments/dev validate -no-color
+
+  # 2. Test Python API
+  python-tests:
+    name: Python API Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Install Python
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      # Install application and test dependencies
+      - name: Install Python dependencies
+        run: |
+          python -m pip install -r app/requirements.txt
+          python -m pip install pytest httpx2
+          python -m pip check
+
+      # Run API unit tests
+      - name: Run Python API tests
+        run: python -m pytest app/tests/test_api.py -v
+
+  # 3. Test Go dashboard
+  dashboard-tests:
+    name: Go Dashboard Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Install Go without caching
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: services/dashboard/go.mod
+          cache: false
+
+      # Run Go tests
+      - name: Run Go dashboard tests
+        working-directory: services/dashboard
+        run: go test -v ./...
+
+  # 4. Test PostgreSQL and Go worker
+  database-integration:
+    name: Database Integration Tests
+    runs-on: ubuntu-latest
+
+    env:
+      DASHBOARD_API_KEY: ci-testing-only
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Start PostgreSQL
+      - name: Start PostgreSQL
+        run: docker compose up -d postgres
+
+      # Wait for PostgreSQL
+      - name: Wait for PostgreSQL
+        run: |
+          for i in {1..30}; do
+            echo "PostgreSQL readiness check: $i/30"
+
+            if docker compose exec -T postgres \
+              sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'; then
+              exit 0
+            fi
+
+            sleep 2
+          done
+
+          exit 1
+
+      # Run database integration tests
+      - name: Run database integration tests
+        run: bash scripts/test-database-integration.sh
+
+      # Remove test containers even if tests fail
+      - name: Clean up PostgreSQL
+        if: always()
+        run: docker compose down --volumes --remove-orphans

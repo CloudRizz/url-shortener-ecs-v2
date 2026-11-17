@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/subtle"
 	"database/sql"
 	"encoding/json"
 	"log"
@@ -13,6 +14,32 @@ import (
 )
 
 var db *sql.DB
+
+func requireAPIKey(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		expected := os.Getenv("DASHBOARD_API_KEY")
+		if expected == "" {
+			http.Error(w, "Dashboard authentication not configured", http.StatusServiceUnavailable)
+			return
+		}
+
+		provided := strings.TrimPrefix(
+			r.Header.Get("Authorization"),
+			"Bearer ",
+		)
+
+		if subtle.ConstantTimeCompare(
+			[]byte(provided),
+			[]byte(expected),
+		) != 1 {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
+
+		next(w, r)
+	}
+}
 
 func main() {
 	dbURL := os.Getenv("DATABASE_URL")
@@ -33,10 +60,10 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", handleHealth)
-	mux.HandleFunc("/summary", handleSummary)
-	mux.HandleFunc("/url/", handleURLStats)
-	mux.HandleFunc("/recent", handleRecent)
-	mux.HandleFunc("/top", handleTop)
+	mux.HandleFunc("/summary", requireAPIKey(handleSummary))
+	mux.HandleFunc("/url/", requireAPIKey(handleURLStats))
+	mux.HandleFunc("/recent", requireAPIKey(handleRecent))
+	mux.HandleFunc("/top", requireAPIKey(handleTop))
 
 	port := getEnv("PORT", "8081")
 	log.Printf("Dashboard API listening on :%s", port)

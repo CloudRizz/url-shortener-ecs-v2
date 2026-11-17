@@ -1,0 +1,29 @@
+# Exclude Git history and repository metadata
+.git
+.gitignore
+
+# Exclude local Python environments and caches
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+
+# Exclude local environment variables and credentials
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Exclude Terraform working directories and state files
+**/.terraform
+**/*.tfstate
+**/*.tfstate.*
+
+# Exclude editor and operating system files
+.vscode
+.idea
+.DS_Store
+
+# Exclude local test and coverage reports
+.coverage
+htmlcov
