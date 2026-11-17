@@ -21,6 +21,9 @@ RUN python -m venv /opt/venv \
 # Use a clean Python image for the final runtime
 FROM python:3.12-alpine AS runtime
 
+# Apply available Alpine security patches to runtime packages.
+RUN apk upgrade --no-cache
+
 # Set the application working directory
 WORKDIR /app
 
