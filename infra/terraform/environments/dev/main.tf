@@ -6,7 +6,16 @@
 # Region: eu-west-2 | Private ECS | No NAT Gateway
 
 # ============================================================
-# 1. VPC Networking
+# GitHub Actions - Shared OIDC Provider
+# ============================================================
+
+# Reference the account-level OIDC provider managed by bootstrap.
+data "aws_iam_openid_connect_provider" "github" {
+  url = "https://token.actions.githubusercontent.com"
+}
+
+# ============================================================
+# VPC Networking
 # ============================================================
 
 # Create public ALB subnets and private application subnets.
@@ -27,9 +36,8 @@ module "vpc" {
   private_subnet_cidrs = var.private_subnet_cidrs
 }
 
-
 # ============================================================
-# 2. VPC Endpoints
+# VPC Endpoints
 # ============================================================
 
 # Provide private ECR, S3, SQS, CloudWatch and Secrets Manager connectivity.
@@ -46,12 +54,11 @@ module "vpc_endpoints" {
   private_route_table_ids = module.vpc.private_route_table_ids
 }
 
-
 # ============================================================
-# 3. Amazon ECR
+# Amazon ECR
 # ============================================================
 
-# Create three immutable container repositories with image scanning.
+# Create four immutable container repositories with image scanning.
 module "ecr" {
   source = "../../modules/ecr"
 
@@ -69,9 +76,8 @@ module "ecr" {
   force_delete          = true
 }
 
-
 # ============================================================
-# 4. Amazon SQS
+# Amazon SQS
 # ============================================================
 
 # Configure asynchronous click processing with a dead-letter queue.
@@ -88,9 +94,8 @@ module "sqs" {
   dlq_retention_seconds     = 1209600
 }
 
-
 # ============================================================
-# 5. IAM Roles and Permissions
+# IAM Roles and Permissions
 # ============================================================
 
 # Create least-privilege IAM roles for ECS services and database initialisation.
@@ -132,7 +137,7 @@ module "iam" {
 }
 
 # ============================================================
-# 6. ACM TLS Certificate
+# ACM TLS Certificate
 # ============================================================
 
 # Issue a DNS-validated certificate for the API and dashboard.
@@ -149,9 +154,8 @@ module "acm" {
   name_prefix     = "urlsv2-dev"
 }
 
-
 # ============================================================
-# 7. Application Load Balancer
+# Application Load Balancer
 # ============================================================
 
 # Route public HTTPS traffic to private API and dashboard services.
@@ -174,15 +178,14 @@ module "alb" {
   api_health_check_path       = "/healthz"
   dashboard_health_check_path = "/healthz"
 
-  # Allow HTTPS ingress; AWS WAF will be configured later.
+  # Allow HTTPS ingress; the ALB is protected by AWS WAF.
   allowed_ingress_cidrs = [
     "0.0.0.0/0"
   ]
 }
 
-
 # ============================================================
-# 8. ECS Fargate
+# ECS Fargate
 # ============================================================
 
 # Run API, worker and dashboard services in private subnets.
@@ -191,7 +194,6 @@ module "ecs" {
   depends_on = [module.alb]
 
   name_prefix = "urlsv2-dev"
-
 
   # Networking and security groups.
   vpc_id                  = module.vpc.vpc_id
@@ -245,9 +247,8 @@ module "ecs" {
   log_retention_days        = 7
 }
 
-
 # ============================================================
-# 9. RDS PostgreSQL
+# RDS PostgreSQL
 # ============================================================
 
 # Deploy encrypted PostgreSQL privately with ECS-only database access.
@@ -274,9 +275,8 @@ module "rds" {
   skip_final_snapshot = true
 }
 
-
 # ============================================================
-# 10. ElastiCache Redis
+# ElastiCache Redis
 # ============================================================
 
 # Deploy a private Redis cache accessible only by the API.
@@ -302,7 +302,7 @@ module "redis" {
 }
 
 # ============================================================
-# 11. AWS WAF - Protect public Application Load Balancer
+# AWS WAF - Protect public Application Load Balancer
 # ============================================================
 module "waf" {
   source = "../../modules/waf"
@@ -312,9 +312,8 @@ module "waf" {
   rate_limit_per_5_minutes = 2000
 }
 
-
 # ============================================================
-# 12. Route 53 - Application DNS
+# Route 53 - Application DNS
 # ============================================================
 
 resource "aws_route53_record" "application" {
@@ -334,9 +333,8 @@ resource "aws_route53_record" "application" {
   }
 }
 
-
 # ============================================================
-# 13. Application Secrets - AWS Secrets Manager
+# Application Secrets - AWS Secrets Manager
 # ============================================================
 
 # Terraform owns secret resources, not their secret values.
@@ -403,7 +401,7 @@ ephemeral "aws_secretsmanager_secret_version" "redis_auth" {
 }
 
 # ============================================================
-# 14.Database Initialisation - One-off ECS Task
+# Database Initialisation - One-off ECS Task
 # ============================================================
 
 module "database_init" {
@@ -434,5 +432,16 @@ module "database_init" {
   vpc_id                = module.vpc.vpc_id
   vpc_cidr              = module.vpc.vpc_cidr
   rds_security_group_id = module.rds.security_group_id
+}
 
+# ============================================================
+# GitHub Actions - Deployment IAM Role
+# ============================================================
+
+# Allow approved GitHub Actions workflows to assume a dedicated
+# IAM role using the shared bootstrap-managed OIDC provider.
+module "github_deploy_role" {
+  source = "../../modules/github-deploy-role"
+
+  github_oidc_provider_arn = data.aws_iam_openid_connect_provider.github.arn
 }
