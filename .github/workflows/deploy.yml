@@ -1,0 +1,28 @@
+name: CD - Deploy to ECS
+
+# Run manually while testing OIDC authentication.
+on:
+  workflow_dispatch:
+
+# Allow GitHub to request an OIDC token.
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: AWS OIDC Authentication
+    runs-on: ubuntu-latest
+    environment: dev
+
+    steps:
+      # Exchange GitHub's OIDC token for temporary AWS credentials.
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::241533134898:role/url-shortener-ecs-v2-dev-github-deploy
+          aws-region: eu-west-2
+
+      # Confirm which IAM role GitHub Actions assumed.
+      - name: Verify AWS identity
+        run: aws sts get-caller-identity
