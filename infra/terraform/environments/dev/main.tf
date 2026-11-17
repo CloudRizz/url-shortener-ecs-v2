@@ -1,22 +1,15 @@
 
-# ============================================================
 # URL Shortener ECS V2 - Development Infrastructure
-# ============================================================
-
 # Region: eu-west-2 | Private ECS | No NAT Gateway
 
-# ============================================================
 # GitHub Actions - Shared OIDC Provider
-# ============================================================
 
 # Reference the account-level OIDC provider managed by bootstrap.
 data "aws_iam_openid_connect_provider" "github" {
   url = "https://token.actions.githubusercontent.com"
 }
 
-# ============================================================
 # VPC Networking
-# ============================================================
 
 # Create public ALB subnets and private application subnets.
 module "vpc" {
@@ -36,9 +29,7 @@ module "vpc" {
   private_subnet_cidrs = var.private_subnet_cidrs
 }
 
-# ============================================================
 # VPC Endpoints
-# ============================================================
 
 # Provide private ECR, S3, SQS, CloudWatch and Secrets Manager connectivity.
 module "vpc_endpoints" {
@@ -54,9 +45,7 @@ module "vpc_endpoints" {
   private_route_table_ids = module.vpc.private_route_table_ids
 }
 
-# ============================================================
 # Amazon ECR
-# ============================================================
 
 # Create four immutable container repositories with image scanning.
 module "ecr" {
@@ -76,9 +65,7 @@ module "ecr" {
   force_delete          = true
 }
 
-# ============================================================
 # Amazon SQS
-# ============================================================
 
 # Configure asynchronous click processing with a dead-letter queue.
 module "sqs" {
@@ -94,9 +81,7 @@ module "sqs" {
   dlq_retention_seconds     = 1209600
 }
 
-# ============================================================
 # IAM Roles and Permissions
-# ============================================================
 
 # Create least-privilege IAM roles for ECS services and database initialisation.
 module "iam" {
@@ -136,9 +121,7 @@ module "iam" {
   ]
 }
 
-# ============================================================
 # ACM TLS Certificate
-# ============================================================
 
 # Issue a DNS-validated certificate for the API and dashboard.
 module "acm" {
@@ -154,9 +137,7 @@ module "acm" {
   name_prefix     = "urlsv2-dev"
 }
 
-# ============================================================
 # Application Load Balancer
-# ============================================================
 
 # Route public HTTPS traffic to private API and dashboard services.
 module "alb" {
@@ -184,9 +165,7 @@ module "alb" {
   ]
 }
 
-# ============================================================
 # ECS Fargate
-# ============================================================
 
 # Run API, worker and dashboard services in private subnets.
 module "ecs" {
@@ -247,9 +226,7 @@ module "ecs" {
   log_retention_days        = 7
 }
 
-# ============================================================
 # RDS PostgreSQL
-# ============================================================
 
 # Deploy encrypted PostgreSQL privately with ECS-only database access.
 module "rds" {
@@ -275,9 +252,7 @@ module "rds" {
   skip_final_snapshot = true
 }
 
-# ============================================================
 # ElastiCache Redis
-# ============================================================
 
 # Deploy a private Redis cache accessible only by the API.
 module "redis" {
@@ -301,9 +276,9 @@ module "redis" {
   auth_token_version = aws_secretsmanager_secret_version.redis_auth.secret_string_wo_version
 }
 
-# ============================================================
-# AWS WAF - Protect public Application Load Balancer
-# ============================================================
+# AWS WAF
+
+# Protect the public Application Load Balancer.
 module "waf" {
   source = "../../modules/waf"
 
@@ -312,10 +287,9 @@ module "waf" {
   rate_limit_per_5_minutes = 2000
 }
 
-# ============================================================
 # Route 53 - Application DNS
-# ============================================================
 
+# Create DNS aliases for the API and dashboard.
 resource "aws_route53_record" "application" {
   for_each = {
     api       = "url.twrz.co.uk"
@@ -333,13 +307,10 @@ resource "aws_route53_record" "application" {
   }
 }
 
-# ============================================================
 # Application Secrets - AWS Secrets Manager
-# ============================================================
 
 # Terraform owns secret resources, not their secret values.
 # Values will be populated securely during database bootstrap.
-
 resource "aws_secretsmanager_secret" "application" {
   # checkov:skip=CKV2_AWS_57:Automatic rotation is deferred for temporary development; credential changes require coordinated application updates.
   # checkov:skip=CKV_AWS_149:Secrets use the AWS-managed aws/secretsmanager KMS key in development; customer-managed KMS is optional.
@@ -364,6 +335,8 @@ resource "aws_secretsmanager_secret" "application" {
   }
 }
 
+# Redis Authentication Secret
+
 # Store Redis authentication credentials separately from database secrets.
 resource "aws_secretsmanager_secret" "redis_auth" {
   # checkov:skip=CKV2_AWS_57:Automatic rotation is deferred for temporary development; credential changes require coordinated application updates.
@@ -381,11 +354,15 @@ resource "aws_secretsmanager_secret" "redis_auth" {
   }
 }
 
+# Generate Redis Authentication Token
+
 # Generate a strong Redis password without storing it in Terraform state.
 ephemeral "random_password" "redis_auth" {
   length  = 48
   special = false
 }
+
+# Store Redis Authentication Token
 
 # Store the generated Redis password without exposing it in Terraform state.
 resource "aws_secretsmanager_secret_version" "redis_auth" {
@@ -395,15 +372,16 @@ resource "aws_secretsmanager_secret_version" "redis_auth" {
   secret_string_wo_version = 1
 }
 
+# Retrieve Redis Authentication Token
+
 # Retrieve the stored Redis password without exposing it in Terraform state.
 ephemeral "aws_secretsmanager_secret_version" "redis_auth" {
   secret_id = aws_secretsmanager_secret_version.redis_auth.secret_id
 }
 
-# ============================================================
 # Database Initialisation - One-off ECS Task
-# ============================================================
 
+# Configure a one-off ECS task for PostgreSQL initialisation.
 module "database_init" {
   source = "../../modules/database-init"
 
@@ -434,14 +412,41 @@ module "database_init" {
   rds_security_group_id = module.rds.security_group_id
 }
 
-# ============================================================
 # GitHub Actions - Deployment IAM Role
-# ============================================================
 
-# Allow approved GitHub Actions workflows to assume a dedicated
-# IAM role using the shared bootstrap-managed OIDC provider.
+# Allow approved GitHub Actions workflows to assume a dedicated IAM role.
 module "github_deploy_role" {
   source = "../../modules/github-deploy-role"
 
+  # Reuse the OIDC provider managed by bootstrap.
   github_oidc_provider_arn = data.aws_iam_openid_connect_provider.github.arn
+
+  # Restrict image publishing to approved application repositories.
+  ecr_repository_arns = [
+    module.ecr.repository_arns["api"],
+    module.ecr.repository_arns["worker"],
+    module.ecr.repository_arns["dashboard"]
+  ]
+
+  # Restrict ECS deployments to approved application services.
+  ecs_service_arns = [
+    module.ecs.service_arns["api"],
+    module.ecs.service_arns["worker"],
+    module.ecs.service_arns["dashboard"]
+  ]
+
+  # Allow deployment workflows to pass only approved ECS roles.
+  ecs_pass_role_arns = [
+    module.iam.ecs_execution_role_arn,
+    module.iam.api_task_role_arn,
+    module.iam.worker_task_role_arn,
+    module.iam.dashboard_task_role_arn
+  ]
+
+  # Restrict deployments to our three application task-definition families.
+  ecs_task_definition_families = [
+    module.ecs.task_definition_families["api"],
+    module.ecs.task_definition_families["worker"],
+    module.ecs.task_definition_families["dashboard"]
+  ]
 }

@@ -41,3 +41,25 @@ output "service_names" {
     dashboard = aws_ecs_service.dashboard.name
   }
 }
+
+# Export ECS service ARNs for least-privilege deployment permissions.
+output "service_arns" {
+  description = "ECS service ARNs keyed by application service"
+
+  value = {
+    api       = aws_ecs_service.api.id
+    worker    = aws_ecs_service.worker.id
+    dashboard = aws_ecs_service.dashboard.id
+  }
+}
+
+# Export task-definition families for least-privilege IAM policies.
+output "task_definition_families" {
+  description = "ECS task-definition family names keyed by application service"
+
+  value = {
+    api       = aws_ecs_task_definition.api.family
+    worker    = aws_ecs_task_definition.worker.family
+    dashboard = aws_ecs_task_definition.dashboard.family
+  }
+}
