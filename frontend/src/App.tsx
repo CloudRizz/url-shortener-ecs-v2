@@ -8,7 +8,8 @@ type ShortenResponse = {
   short_url: string
 }
 
-const API_BASE_URL = 'http://localhost:8080'
+const API_BASE_URL =
+  import.meta.env.VITE_PUBLIC_SHORT_URL_BASE || 'http://localhost:8080'
 
 function App() {
   const [url, setUrl] = useState('')
