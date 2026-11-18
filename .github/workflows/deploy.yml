@@ -1,28 +1,321 @@
+# Continuous Deployment (CD) for the dev environment.
+# Terraform provisions AWS resources separately. This workflow builds our
+# containers and deploys new application versions into the existing ECS stack.
+# On the first run, builds can overlap with a separately started Terraform apply.
+# NOTE: readiness checks do not replace checking Terraform apply success.
 name: CD - Deploy to ECS
 
-# Run manually while testing OIDC authentication.
+# Merge/push to main automatically deploys; the Actions UI can trigger manually.
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
-# Allow GitHub to request an OIDC token.
+# GitHub token permissions: checkout access + short-lived OIDC identity.
+# AWS permissions come from the restricted IAM role below, not this block.
 permissions:
   contents: read
   id-token: write
 
+# Queue deployments; do not cancel a running production-like rollout.
+concurrency:
+  group: ecs-dev-deployment
+  cancel-in-progress: false
+
+# Shared resource prefixes must match infra/terraform/environments/dev.
+env:
+  AWS_REGION: eu-west-2
+  CLUSTER: urlsv2-dev-cluster
+  PREFIX: urlsv2-dev
+  ECR_PREFIX: url-shortener-ecs-v2-dev
+
 jobs:
   deploy:
-    name: AWS OIDC Authentication
+    name: Build and deploy to ECS
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     environment: dev
 
     steps:
-      # Exchange GitHub's OIDC token for temporary AWS credentials.
-      - name: Configure AWS credentials
+      - name: Check out deployment commit
+        uses: actions/checkout@v7
+
+      # GitHub's OIDC token is exchanged for temporary AWS role credentials.
+      # No long-lived access keys are stored in GitHub secrets.
+      - name: Configure AWS credentials with OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: arn:aws:iam::241533134898:role/url-shortener-ecs-v2-dev-github-deploy
-          aws-region: eu-west-2
+          aws-region: ${{ env.AWS_REGION }}
 
-      # Confirm which IAM role GitHub Actions assumed.
       - name: Verify AWS identity
         run: aws sts get-caller-identity
+
+      # PHASE 1 - Build four Docker images before touching AWS infrastructure.
+      # This can happen while a separately started Terraform apply creates ECR.
+      # Images are held on the runner until the repositories are ready.
+      - name: Build all four Docker images locally
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Use the Dockerfile belonging to each service, not a single image.
+          for service in api worker dashboard database-init; do
+            case "$service" in
+              api) dockerfile="app/Dockerfile" ;;
+              worker) dockerfile="services/worker/Dockerfile" ;;
+              dashboard) dockerfile="services/dashboard/Dockerfile" ;;
+              database-init) dockerfile="database/initialization/Dockerfile" ;;
+            esac
+            # The commit SHA uniquely identifies the source used to build it.
+            docker build --pull -f "$dockerfile" \
+              -t "$ECR_PREFIX-$service:$GITHUB_SHA" .
+          done
+
+      # PHASE 2 - Docker images are built locally, but cannot be pushed until
+      # Terraform has created all four ECR repositories. Python handles the
+      # retry loop to keep the YAML-embedded Bash small and easy to lint.
+      # This waits up to 45 minutes; it does not start Terraform itself.
+      - name: Wait for all four ECR repositories
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYCODE'
+          import os
+          import subprocess
+          import sys
+          import time
+
+          prefix = os.environ["ECR_PREFIX"]
+          repositories = [f"{prefix}-{service}" for service in
+                          ("api", "worker", "dashboard", "database-init")]
+
+          # Check all names in a single AWS CLI request. On the initial
+          # deployment Terraform may still be creating these repositories.
+          for attempt in range(1, 91):
+              result = subprocess.run(
+                  ["aws", "ecr", "describe-repositories",
+                   "--repository-names", *repositories],
+                  capture_output=True,
+                  text=True,
+                  check=False,
+              )
+              if result.returncode == 0:
+                  print("All four ECR repositories are available.")
+                  break
+              if "AccessDenied" in result.stderr or "Unauthorized" in result.stderr:
+                  sys.exit(f"ECR permission error: {result.stderr}")
+              if attempt == 90:
+                  sys.exit(f"ECR repositories unavailable after 90 checks: {result.stderr}")
+              print(f"ECR not ready ({attempt}/90); retrying in 30 seconds.", flush=True)
+              time.sleep(30)
+          PYCODE
+
+      # ECR login creates a short-lived Docker registry login for the runner.
+      - name: Log in to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # PHASE 3 - Publish each image under the exact Git commit SHA.
+      # ECR repositories use immutable tags: rerunning the same commit should
+      # reuse an existing image instead of attempting to overwrite it.
+      - name: Push images with immutable commit tags
+        shell: bash
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          set -euo pipefail
+          for service in api worker dashboard database-init; do
+            repository="$ECR_PREFIX-$service"
+            image="$REGISTRY/$repository:$GITHUB_SHA"
+
+            # An existing tag can be reused, not overwritten (immutability).
+            if aws ecr describe-images \
+              --repository-name "$repository" \
+              --image-ids "imageTag=$GITHUB_SHA" >/dev/null 2>&1
+            then
+              echo "Reusing existing immutable image: $image"
+            else
+              docker tag "$repository:$GITHUB_SHA" "$image"
+              docker push "$image"
+            fi
+          done
+
+      # PHASE 4 - ECR may exist before ECS, ALB, RDS or network resources.
+      # Wait for the three ACTIVE services and database-init configuration.
+      # The read checks do NOT prove PostgreSQL accepts connections yet.
+      - name: Wait for application infrastructure
+        id: infra
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in {1..80}; do
+            services=$(aws ecs describe-services \
+              --cluster "$CLUSTER" \
+              --services "$PREFIX-api" "$PREFIX-worker" "$PREFIX-dashboard" \
+              --output json 2>/dev/null) || services='{}'
+
+            if jq -e '
+              (.services | length) == 3 and
+              ((.failures // []) | length) == 0 and
+              all(.services[];
+                .status == "ACTIVE" and
+                (.taskDefinition != null) and
+                ((.networkConfiguration.awsvpcConfiguration.subnets // []) | length > 0)
+              )
+            ' <<< "$services" >/dev/null; then
+              sg=$(aws ec2 describe-security-groups \
+                --filters "Name=group-name,Values=$PREFIX-database-init-sg" \
+                --query 'SecurityGroups[0].GroupId' --output text 2>/dev/null) || sg='None'
+              if [[ "$sg" == sg-* ]] && \
+                 aws ecs describe-task-definition \
+                   --task-definition "$PREFIX-database-init" >/dev/null 2>&1; then
+                echo 'ECS services and database-init task configuration are present.'
+                # Terraform bootstraps with zero running tasks. This is a
+                # first-deploy heuristic, NOT a persistent migration marker.
+                if jq -e 'all(.services[]; .desiredCount == 0)' \
+                  <<< "$services" >/dev/null; then
+                  echo 'initial=true' >> "$GITHUB_OUTPUT"
+                else
+                  echo 'initial=false' >> "$GITHUB_OUTPUT"
+                fi
+                exit 0
+              fi
+            fi
+            echo "ECS infrastructure not ready ($attempt/80); checking again in 30 seconds."
+            sleep 30
+          done
+          echo 'Timed out waiting for ECS resources. Check the dev Terraform apply.' >&2
+          exit 1
+
+      # PHASE 5 - ECS task definitions are immutable revisions.
+      # Copy the Terraform-created task definition and change ONLY the image.
+      # This preserves environment variables, Secrets Manager, IAM and logging.
+      # Store the helper in RUNNER_TEMP (the runner's temporary folder).
+      - name: Prepare task-definition registration script
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/register-task.sh" <<'SCRIPT'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          family="$1"
+          container="$2"
+          image="$3"
+
+          # Get the current task definition, stripping AWS read-only fields.
+          aws ecs describe-task-definition \
+            --task-definition "$family" \
+            --query taskDefinition --output json |
+          jq --arg container "$container" --arg image "$image" '
+            {
+              family, taskRoleArn, executionRoleArn, networkMode,
+              containerDefinitions, volumes, placementConstraints,
+              requiresCompatibilities, cpu, memory, runtimePlatform,
+              ephemeralStorage, proxyConfiguration, pidMode, ipcMode
+            }
+            | with_entries(select(.value != null))
+            | .containerDefinitions |= map(
+                if .name == $container then .image = $image else . end
+              )
+          ' > "$RUNNER_TEMP/task-definition.json"
+
+          aws ecs register-task-definition \
+            --cli-input-json "file://$RUNNER_TEMP/task-definition.json" \
+            --query 'taskDefinition.taskDefinitionArn' --output text
+          SCRIPT
+          chmod +x "$RUNNER_TEMP/register-task.sh"
+
+      # PHASE 6 - On the first deployment, provision app DB credentials and
+      # run migrations BEFORE starting services that need the database.
+      # This is a one-off Fargate task, not a fourth long-running ECS service.
+      - name: Run one-off database initialization
+        if: steps.infra.outputs.initial == 'true'
+        shell: bash
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          set -euo pipefail
+          image="$REGISTRY/$ECR_PREFIX-database-init:$GITHUB_SHA"
+          task_definition=$("$RUNNER_TEMP/register-task.sh" \
+            "$PREFIX-database-init" database-init "$image")
+
+          # Copy only private subnet IDs from the API service and replace
+          # its security group with database-init's dedicated security group.
+          # No NAT gateway or public task IP is introduced.
+          network=$(aws ecs describe-services --cluster "$CLUSTER" \
+            --services "$PREFIX-api" \
+            --query 'services[0].networkConfiguration.awsvpcConfiguration' \
+            --output json)
+          sg=$(aws ec2 describe-security-groups \
+            --filters "Name=group-name,Values=$PREFIX-database-init-sg" \
+            --query 'SecurityGroups[0].GroupId' --output text)
+          [[ "$sg" == sg-* ]] || { echo 'Database-init security group not found' >&2; exit 1; }
+          network=$(jq --arg sg "$sg" \
+            '{awsvpcConfiguration:{subnets:.subnets,securityGroups:[$sg],assignPublicIp:"DISABLED"}}' \
+            <<< "$network")
+
+          response=$(aws ecs run-task \
+            --cluster "$CLUSTER" \
+            --launch-type FARGATE \
+            --task-definition "$task_definition" \
+            --network-configuration "$network" \
+            --output json)
+          if ! jq -e '.failures | length == 0' <<< "$response" >/dev/null; then
+            jq '.failures' <<< "$response"
+            exit 1
+          fi
+          task_arn=$(jq -r '.tasks[0].taskArn // empty' <<< "$response")
+          [[ -n "$task_arn" ]] || { echo 'Database init task was not started' >&2; exit 1; }
+          # A STOPPED task is not necessarily a success: inspect exit code.
+          aws ecs wait tasks-stopped --cluster "$CLUSTER" --tasks "$task_arn"
+          task=$(aws ecs describe-tasks --cluster "$CLUSTER" --tasks "$task_arn" --output json)
+          if ! jq -e '(.tasks[0].containers[0].exitCode == 0) and (.tasks[0].stopCode != "TaskFailedToStart")' \
+            <<< "$task" >/dev/null; then
+            jq '.tasks[0] | {stopCode, stoppedReason, containers}' <<< "$task"
+            exit 1
+          fi
+          echo 'Database initialization completed successfully.'
+
+      # PHASE 7 - Create image-specific revisions for the 3 long-running
+      # services; scale the initial deployment from 0 to 1 task per service.
+      # ECS deployment circuit breakers are configured by Terraform.
+      - name: Register and deploy application task definitions
+        shell: bash
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          set -euo pipefail
+          for service in api worker dashboard; do
+            image="$REGISTRY/$ECR_PREFIX-$service:$GITHUB_SHA"
+            task_definition=$("$RUNNER_TEMP/register-task.sh" \
+              "$PREFIX-$service" "$service" "$image")
+            echo "Deploying $service with $task_definition"
+            aws ecs update-service \
+              --cluster "$CLUSTER" \
+              --service "$PREFIX-$service" \
+              --task-definition "$task_definition" \
+              --desired-count 1 >/dev/null
+            echo "$service=$task_definition" >> "$RUNNER_TEMP/deployed-tasks"
+          done
+
+      # PHASE 8 - Wait for steady state, then compare the running service's
+      # task revision against the one we just registered. A successful rollback
+      # could leave ECS stable but running the OLD revision; detect that.
+      # This is not a substitute for an API /healthz or E2E business test.
+      - name: Wait for ECS services and detect rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          for service in api worker dashboard; do
+            echo "Waiting for $service"
+            aws ecs wait services-stable --cluster "$CLUSTER" --services "$PREFIX-$service"
+            expected=$(grep "^$service=" "$RUNNER_TEMP/deployed-tasks" | cut -d= -f2-)
+            actual=$(aws ecs describe-services \
+              --cluster "$CLUSTER" --services "$PREFIX-$service" \
+              --query 'services[0].taskDefinition' --output text)
+            if [[ "$actual" != "$expected" ]]; then
+              echo "Deployment of $service failed or rolled back: expected $expected, got $actual" >&2
+              exit 1
+            fi
+            echo "$service running revision: $actual"
+          done

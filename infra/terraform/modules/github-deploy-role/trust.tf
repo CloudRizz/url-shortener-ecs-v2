@@ -31,7 +31,7 @@ data "aws_iam_policy_document" "github_assume_role" {
       variable = "token.actions.githubusercontent.com:sub"
 
       values = [
-        "repo:CloudRizz/url-shortener-ecs-v2:environment:dev"
+        "repo:CloudRizz@154384774/url-shortener-ecs-v2@1424591838:environment:dev"
       ]
     }
   }

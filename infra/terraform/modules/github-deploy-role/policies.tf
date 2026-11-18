@@ -38,7 +38,9 @@ data "aws_iam_policy_document" "ecr_push" {
       "ecr:UploadLayerPart",
       "ecr:CompleteLayerUpload",
       "ecr:PutImage",
-      "ecr:BatchGetImage"
+      "ecr:BatchGetImage",
+      "ecr:DescribeRepositories",
+      "ecr:DescribeImages"
     ]
 
     resources = var.ecr_repository_arns
@@ -74,6 +76,46 @@ data "aws_iam_policy_document" "ecs_deploy" {
     ]
   }
 
+  # Run the database-init task only in the approved ECS cluster.
+  statement {
+    sid     = "RunDatabaseInit"
+    effect  = "Allow"
+    actions = ["ecs:RunTask"]
+
+    resources = [
+      "arn:${data.aws_partition.current.partition}:ecs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:task-definition/urlsv2-dev-database-init:*"
+    ]
+
+    condition {
+      test     = "ArnEquals"
+      variable = "ecs:cluster"
+
+      values = [
+        "arn:${data.aws_partition.current.partition}:ecs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:cluster/urlsv2-dev-cluster"
+      ]
+    }
+  }
+
+  # Inspect database-init tasks to verify successful completion.
+  statement {
+    sid     = "DescribeDatabaseInitTasks"
+    effect  = "Allow"
+    actions = ["ecs:DescribeTasks"]
+
+    resources = [
+      "arn:${data.aws_partition.current.partition}:ecs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:task/urlsv2-dev-cluster/*"
+    ]
+  }
+
+  # Discover the existing database-init security group.
+  statement {
+    sid       = "DescribeNetworkSecurityGroups"
+    effect    = "Allow"
+    actions   = ["ec2:DescribeSecurityGroups"]
+    resources = ["*"]
+  }
+
+
   # Update approved ECS services using approved task definitions only.
   statement {
     sid    = "UpdateApprovedServices"
@@ -90,7 +132,7 @@ data "aws_iam_policy_document" "ecs_deploy" {
       variable = "ecs:task-definition"
 
       values = [
-        for family in var.ecs_task_definition_families :
+        for family in var.ecs_service_task_definition_families :
         "arn:${data.aws_partition.current.partition}:ecs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:task-definition/${family}:*"
       ]
     }

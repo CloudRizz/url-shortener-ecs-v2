@@ -435,6 +435,16 @@ resource "aws_ecs_service" "api" {
     container_port   = 8080
   }
 
+  # GitHub Actions owns runtime deployments after Terraform creates the service.
+  # Prevent later Terraform applies from resetting the live image or task count.
+  # Terraform still manages networking, load balancing and deployment settings.
+  lifecycle {
+    ignore_changes = [
+      task_definition,
+      desired_count
+    ]
+  }
+
   tags = {
     Name = "${var.name_prefix}-api-service"
   }
@@ -468,6 +478,16 @@ resource "aws_ecs_service" "worker" {
     subnets          = var.private_subnet_ids
     security_groups  = [aws_security_group.services["worker"].id]
     assign_public_ip = false
+  }
+
+  # GitHub Actions owns runtime deployments after Terraform creates the service.
+  # Prevent later Terraform applies from resetting the live image or task count.
+  # Terraform still manages networking, load balancing and deployment settings.
+  lifecycle {
+    ignore_changes = [
+      task_definition,
+      desired_count
+    ]
   }
 
   tags = {
@@ -511,6 +531,16 @@ resource "aws_ecs_service" "dashboard" {
     target_group_arn = var.dashboard_target_group_arn
     container_name   = "dashboard"
     container_port   = 8081
+  }
+
+  # GitHub Actions owns runtime deployments after Terraform creates the service.
+  # Prevent later Terraform applies from resetting the live image or task count.
+  # Terraform still manages networking, load balancing and deployment settings.
+  lifecycle {
+    ignore_changes = [
+      task_definition,
+      desired_count
+    ]
   }
 
   tags = {
