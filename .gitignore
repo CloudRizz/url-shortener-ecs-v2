@@ -90,3 +90,24 @@ temp/
 
 # Documentation scratch files
 docs/drafts/
+
+# Frontend dependencies
+frontend/node_modules/
+
+# Frontend build output
+frontend/dist/
+
+# Frontend local environment files
+frontend/.env
+frontend/.env.local
+frontend/.env.*.local
+
+# Frontend tooling caches
+frontend/.vite/
+frontend/.eslintcache
+# Frontend tooling caches
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/.eslintcache
+frontend/coverage/
