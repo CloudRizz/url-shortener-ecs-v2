@@ -2,14 +2,8 @@
 # Terraform provisions AWS resources separately. This workflow builds our
 # containers and deploys new application versions into the existing ECS stack.
 # On the first run, builds can overlap with a separately started Terraform apply.
-# NOTE: readiness checks do not replace checking Terraform apply success.
 name: CD - Deploy to ECS
-
-# Merge/push to main automatically deploys; the Actions UI can trigger manually.
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 # GitHub token permissions: checkout access + short-lived OIDC identity.

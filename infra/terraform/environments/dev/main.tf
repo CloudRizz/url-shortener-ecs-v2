@@ -127,14 +127,34 @@ module "iam" {
 module "acm" {
   source = "../../modules/acm"
 
-  domain_name = "url.twrz.co.uk"
+  domain_name = "origin.shrnk.twrz.co.uk"
 
   subject_alternative_names = [
-    "url-dashboard.twrz.co.uk"
+    "shrnk-dashboard.twrz.co.uk"
   ]
 
   route53_zone_id = "Z0280982DGM72ZMRTH0P"
   name_prefix     = "urlsv2-dev"
+}
+
+# CloudFront HTTPS Certificate
+#
+# CloudFront requires custom-domain ACM certificates in us-east-1.
+# Reuse our existing ACM module with the Virginia provider.
+
+module "frontend_acm" {
+  source = "../../modules/acm"
+
+  providers = {
+    aws = aws.us_east_1
+  }
+
+  domain_name = "shrnk.twrz.co.uk"
+
+  subject_alternative_names = []
+
+  route53_zone_id = "Z0280982DGM72ZMRTH0P"
+  name_prefix     = "urlsv2-dev-frontend"
 }
 
 # Application Load Balancer
@@ -164,6 +184,24 @@ module "alb" {
     "0.0.0.0/0"
   ]
 }
+
+# ------------------------------------------------------------
+# Shrnk Frontend Hosting - S3 + CloudFront
+# ------------------------------------------------------------
+
+module "frontend_hosting" {
+  source = "../../modules/frontend-hosting"
+
+  name_prefix = "urlsv2-dev"
+  domain_name = "shrnk.twrz.co.uk"
+
+  # CloudFront HTTPS certificate must be in us-east-1.
+  certificate_arn = module.frontend_acm.certificate_arn
+
+  # CloudFront connects to the ALB using its custom HTTPS hostname.
+  alb_origin_domain_name = "origin.shrnk.twrz.co.uk"
+}
+
 
 # ECS Fargate
 
@@ -224,6 +262,9 @@ module "ecs" {
   # Reduce development monitoring costs.
   enable_container_insights = false
   log_retention_days        = 7
+
+  # Public URL used when creating shortened links.
+  api_base_url = "https://shrnk.twrz.co.uk"
 }
 
 # RDS PostgreSQL
@@ -292,8 +333,8 @@ module "waf" {
 # Create DNS aliases for the API and dashboard.
 resource "aws_route53_record" "application" {
   for_each = {
-    api       = "url.twrz.co.uk"
-    dashboard = "url-dashboard.twrz.co.uk"
+    api       = "origin.shrnk.twrz.co.uk"
+    dashboard = "shrnk-dashboard.twrz.co.uk"
   }
 
   zone_id = "Z0280982DGM72ZMRTH0P"
@@ -306,6 +347,21 @@ resource "aws_route53_record" "application" {
     evaluate_target_health = false
   }
 }
+
+
+# Point the Shrnk frontend domain to CloudFront.
+resource "aws_route53_record" "frontend" {
+  zone_id = "Z0280982DGM72ZMRTH0P"
+  name    = "shrnk.twrz.co.uk"
+  type    = "A"
+
+  alias {
+    name                   = module.frontend_hosting.cloudfront_domain_name
+    zone_id                = module.frontend_hosting.cloudfront_hosted_zone_id
+    evaluate_target_health = false
+  }
+}
+
 
 # Application Secrets - AWS Secrets Manager
 

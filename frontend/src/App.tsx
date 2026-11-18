@@ -22,7 +22,7 @@ function App() {
   const [copied, setCopied] = useState(false)
 
   const shortLink = result
-    ? `${API_BASE_URL.replace(/\/+$/, '')}/${encodeURIComponent(result.short)}`
+    ? `${API_BASE_URL.replace(/\/+$/, '')}/s/${encodeURIComponent(result.short)}`
     : ''
 
   // Validate and submit the destination URL.

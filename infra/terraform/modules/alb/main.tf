@@ -164,7 +164,7 @@ resource "aws_lb_listener_rule" "dashboard" {
 
   condition {
     host_header {
-      values = ["url-dashboard.twrz.co.uk"]
+      values = ["shrnk-dashboard.twrz.co.uk"]
     }
   }
 
@@ -185,7 +185,7 @@ resource "aws_lb_listener_rule" "api" {
 
   condition {
     host_header {
-      values = ["url.twrz.co.uk"]
+      values = ["origin.shrnk.twrz.co.uk"]
     }
   }
 

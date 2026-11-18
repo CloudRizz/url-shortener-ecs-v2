@@ -36,9 +36,9 @@ function extractShortCode(input: string): string {
 
     const segments = parsed.pathname.split('/').filter(Boolean)
 
-    if (segments.length !== 1) return ''
+    if (segments.length !== 2 || segments[0] !== 's') return ''
 
-    const code = segments[0]
+    const code = segments[1]
 
     return /^[a-zA-Z0-9_-]+$/.test(code) ? code : ''
   } catch {

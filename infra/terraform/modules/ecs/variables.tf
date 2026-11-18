@@ -242,3 +242,8 @@ variable "redis_auth_secret_arn" {
   type        = string
   default     = null
 }
+
+variable "api_base_url" {
+  description = "Public base URL used to generate shortened links"
+  type        = string
+}

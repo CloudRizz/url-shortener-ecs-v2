@@ -58,3 +58,32 @@ def test_shorten_valid_url(monkeypatch):
     assert response.json()["url"] == "https://example.com"
     assert len(response.json()["short"]) == 8
     assert response.json()["short_url"] == response.json()["short"]
+
+def test_prefixed_short_url_redirect(monkeypatch):
+    """Prefixed short URLs should redirect to the original destination."""
+    from fastapi.testclient import TestClient
+    from app.src import main
+
+    short_code = "abc12345"
+    destination = "https://example.com"
+
+    # Simulate a Redis cache hit without accessing infrastructure.
+    monkeypatch.setattr(
+        main, "get_cached_url", lambda code: destination
+    )
+
+    # Prevent external calls to the database and SQS.
+    monkeypatch.setattr(
+        main, "increment_clicks", lambda code: None
+    )
+    monkeypatch.setattr(
+        main, "publish_click_event", lambda **kwargs: None
+    )
+
+    client = TestClient(main.app)
+
+    # Avoid following the external redirect during testing.
+    response = client.get(f"/s/{short_code}", follow_redirects=False)
+
+    assert response.status_code == 307
+    assert response.headers["location"] == destination
