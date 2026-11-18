@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import LinkAnalytics from './components/LinkAnalytics'
-import './App.css'
 import StatsLookup from './components/StatsLookup'
+import './App.css'
 
 type ShortenResponse = {
   short: string
@@ -9,6 +9,8 @@ type ShortenResponse = {
   short_url: string
 }
 
+// Public base URL for generated short links.
+// Configured through frontend/.env during local development.
 const API_BASE_URL =
   import.meta.env.VITE_PUBLIC_SHORT_URL_BASE || 'http://localhost:8080'
 
@@ -20,9 +22,10 @@ function App() {
   const [copied, setCopied] = useState(false)
 
   const shortLink = result
-    ? `${API_BASE_URL}/${encodeURIComponent(result.short)}`
+    ? `${API_BASE_URL.replace(/\/+$/, '')}/${encodeURIComponent(result.short)}`
     : ''
 
+  // Validate and submit the destination URL.
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
@@ -30,12 +33,13 @@ function App() {
     setResult(null)
     setCopied(false)
 
-    // Validate the destination URL.
+    const destinationUrl = url.trim()
+
     try {
-      const parsedUrl = new URL(url.trim())
+      const parsedUrl = new URL(destinationUrl)
 
       if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
-        throw new Error('Please enter a valid HTTP or HTTPS URL.')
+        throw new Error('Unsupported URL protocol')
       }
     } catch {
       setError('Enter a valid URL starting with https:// or http://')
@@ -44,15 +48,15 @@ function App() {
 
     setLoading(true)
 
-    // Send the URL to FastAPI through the Vite proxy.
     try {
+      // Vite forwards /shorten requests to FastAPI locally.
       const response = await fetch('/shorten', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          url: url.trim(),
+          url: destinationUrl,
         }),
       })
 
@@ -67,19 +71,20 @@ function App() {
       setError(
         err instanceof Error
           ? err.message
-          : 'Something went wrong.',
+          : 'Something went wrong. Please try again.',
       )
     } finally {
       setLoading(false)
     }
   }
 
-  // Copy the generated short URL to the clipboard.
+  // Copy the generated short URL.
   async function handleCopy() {
     if (!shortLink) return
 
     try {
       await navigator.clipboard.writeText(shortLink)
+
       setCopied(true)
       setError('')
     } catch {
@@ -91,40 +96,36 @@ function App() {
 
   return (
     <main className="app-shell">
-
       {/* Header */}
       <header className="site-header">
         <div className="brand">
-          <span className="brand-icon">↗</span>
-          <span>LinkForge</span>
+          <span>
+            Shrnk<span className="brand-period">.</span>
+          </span>
         </div>
 
-        <span className="header-label">
-          URL MANAGEMENT
-        </span>
+        <span className="header-label">BY TWRZ</span>
       </header>
 
-      {/* Main content */}
+      {/* Homepage hero */}
       <section className="hero-section">
         <span className="eyebrow">
           SIMPLE. FAST. RELIABLE.
         </span>
 
         <h1>
-          Short links.
+          Long links.
           <br />
-          <span>Clear insights.</span>
+          <span>Made simple.</span>
         </h1>
 
         <p className="hero-description">
-          Turn long URLs into clean, shareable links in seconds.
-          Built for speed, backed by cloud infrastructure.
+          Shorten, share and track your links.
+          No account required.
         </p>
 
         {/* URL shortening card */}
         <div className="shortener-card">
-
-          {/* URL submission form */}
           <form onSubmit={handleSubmit}>
             <label htmlFor="destination-url">
               Enter your destination URL
@@ -140,6 +141,7 @@ function App() {
                   setUrl(event.target.value)
                   setCopied(false)
                 }}
+                autoComplete="url"
                 required
               />
 
@@ -147,12 +149,12 @@ function App() {
                 type="submit"
                 disabled={loading}
               >
-                {loading ? 'Shortening...' : 'Shorten URL'}
+                {loading ? 'Shortening...' : 'Shrnk my link →'}
               </button>
             </div>
           </form>
 
-          {/* Error messages */}
+          {/* Error handling */}
           {error && (
             <p className="error-message" role="alert">
               {error}
@@ -161,10 +163,7 @@ function App() {
 
           {/* Generated short link */}
           {result && (
-            <div
-              className="result-card"
-              aria-live="polite"
-            >
+            <div className="result-card" aria-live="polite">
               <div>
                 <span className="result-label">
                   YOUR SHORT LINK
@@ -189,14 +188,20 @@ function App() {
             </div>
           )}
 
-          {/* Link analytics */}
+          {/* Analytics for the newly generated link */}
           {result && (
             <LinkAnalytics
               key={result.short}
               shortCode={result.short}
             />
           )}
+        </div>
 
+        {/* Product highlights */}
+        <div className="feature-highlights">
+          <span>⚡ Fast</span>
+          <span>↗ Click analytics</span>
+          <span>✓ No signup</span>
         </div>
       </section>
 
@@ -205,9 +210,8 @@ function App() {
 
       {/* Footer */}
       <footer className="site-footer">
-        Powered by FastAPI, Go, PostgreSQL and AWS ECS
+        Shrnk by TWRZ · Short links. Real insights.
       </footer>
-
     </main>
   )
 }

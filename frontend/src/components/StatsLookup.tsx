@@ -61,7 +61,7 @@ export default function StatsLookup() {
     setError('')
 
     if (!shortCode) {
-      setError('Enter a valid LinkForge short code or short URL.')
+      setError('Enter a valid Shrnk short code or short URL.')
       return
     }
 
@@ -99,7 +99,7 @@ export default function StatsLookup() {
         <span className="eyebrow">LINK ANALYTICS</span>
         <h2>Already have a short link?</h2>
         <p>
-          Paste your LinkForge URL or short code to check
+          Paste your Shrnk URL or short code to check
           how many clicks it has received. No account required.
         </p>
       </div>
