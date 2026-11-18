@@ -6,9 +6,11 @@ export default defineConfig({
 
   server: {
     proxy: {
-      // Forward frontend shortening requests to FastAPI.
-      // The browser stays on localhost:5173.
       '/shorten': {
+        target: 'http://localhost:8080',
+        changeOrigin: true,
+      },
+      '/stats': {
         target: 'http://localhost:8080',
         changeOrigin: true,
       },

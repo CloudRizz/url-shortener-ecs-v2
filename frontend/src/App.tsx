@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import LinkAnalytics from './components/LinkAnalytics'
 import './App.css'
 
 type ShortenResponse = {
@@ -22,10 +23,12 @@ function App() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+
     setError('')
     setResult(null)
     setCopied(false)
 
+    // Validate the destination URL.
     try {
       const parsedUrl = new URL(url.trim())
 
@@ -39,13 +42,16 @@ function App() {
 
     setLoading(true)
 
+    // Send the URL to FastAPI through the Vite proxy.
     try {
       const response = await fetch('/shorten', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ url: url.trim() }),
+        body: JSON.stringify({
+          url: url.trim(),
+        }),
       })
 
       if (!response.ok) {
@@ -53,37 +59,54 @@ function App() {
       }
 
       const data: ShortenResponse = await response.json()
+
       setResult(data)
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Something went wrong.',
+        err instanceof Error
+          ? err.message
+          : 'Something went wrong.',
       )
     } finally {
       setLoading(false)
     }
   }
 
+  // Copy the generated short URL to the clipboard.
   async function handleCopy() {
+    if (!shortLink) return
+
     try {
       await navigator.clipboard.writeText(shortLink)
       setCopied(true)
+      setError('')
     } catch {
-      setError('Unable to copy automatically. Please copy the link manually.')
+      setError(
+        'Unable to copy automatically. Please copy the link manually.',
+      )
     }
   }
 
   return (
     <main className="app-shell">
+
+      {/* Header */}
       <header className="site-header">
         <div className="brand">
           <span className="brand-icon">↗</span>
           <span>LinkForge</span>
         </div>
-        <span className="header-label">URL MANAGEMENT</span>
+
+        <span className="header-label">
+          URL MANAGEMENT
+        </span>
       </header>
 
+      {/* Main content */}
       <section className="hero-section">
-        <span className="eyebrow">SIMPLE. FAST. RELIABLE.</span>
+        <span className="eyebrow">
+          SIMPLE. FAST. RELIABLE.
+        </span>
 
         <h1>
           Short links.
@@ -96,7 +119,10 @@ function App() {
           Built for speed, backed by cloud infrastructure.
         </p>
 
+        {/* URL shortening card */}
         <div className="shortener-card">
+
+          {/* URL submission form */}
           <form onSubmit={handleSubmit}>
             <label htmlFor="destination-url">
               Enter your destination URL
@@ -108,26 +134,40 @@ function App() {
                 type="url"
                 placeholder="https://example.com/your-long-url"
                 value={url}
-                onChange={(event) => setUrl(event.target.value)}
+                onChange={(event) => {
+                  setUrl(event.target.value)
+                  setCopied(false)
+                }}
                 required
               />
 
-              <button type="submit" disabled={loading}>
+              <button
+                type="submit"
+                disabled={loading}
+              >
                 {loading ? 'Shortening...' : 'Shorten URL'}
               </button>
             </div>
           </form>
 
+          {/* Error messages */}
           {error && (
             <p className="error-message" role="alert">
               {error}
             </p>
           )}
 
+          {/* Generated short link */}
           {result && (
-            <div className="result-card" aria-live="polite">
+            <div
+              className="result-card"
+              aria-live="polite"
+            >
               <div>
-                <span className="result-label">YOUR SHORT LINK</span>
+                <span className="result-label">
+                  YOUR SHORT LINK
+                </span>
+
                 <a
                   href={shortLink}
                   target="_blank"
@@ -146,12 +186,23 @@ function App() {
               </button>
             </div>
           )}
+
+          {/* Link analytics */}
+          {result && (
+            <LinkAnalytics
+              key={result.short}
+              shortCode={result.short}
+            />
+          )}
+
         </div>
       </section>
 
+      {/* Footer */}
       <footer className="site-footer">
         Powered by FastAPI, Go, PostgreSQL and AWS ECS
       </footer>
+
     </main>
   )
 }
