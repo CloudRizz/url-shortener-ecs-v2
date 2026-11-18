@@ -27,3 +27,9 @@ variable "ecs_task_definition_families" {
   description = "Approved ECS task-definition family names"
   type        = list(string)
 }
+
+# Restrict ECS service updates to application task definitions only.
+variable "ecs_service_task_definition_families" {
+  description = "Task-definition families approved for ECS service deployments"
+  type        = list(string)
+}
