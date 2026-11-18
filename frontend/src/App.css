@@ -197,3 +197,84 @@
     align-items: stretch;
   }
 }
+
+/* Public statistics lookup */
+
+.stats-lookup {
+  width: min(850px, 90%);
+  margin: 0 auto 90px;
+  padding: 32px;
+  border: 1px solid #2a3d59;
+  border-radius: 20px;
+  background: #182438;
+}
+
+.stats-lookup-header {
+  margin-bottom: 28px;
+}
+
+.stats-lookup h2 {
+  margin: 12px 0;
+  font-size: clamp(24px, 4vw, 34px);
+  letter-spacing: -0.8px;
+}
+
+.stats-lookup-header p {
+  color: #a4b1c5;
+  line-height: 1.7;
+}
+
+.stats-lookup label {
+  display: block;
+  margin-bottom: 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.lookup-result {
+  margin-top: 24px;
+  padding: 24px;
+  background: #101d31;
+  border: 1px solid #38577a;
+  border-radius: 12px;
+}
+
+.lookup-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lookup-metric strong {
+  font-size: 36px;
+  color: #8bbaff;
+}
+
+.lookup-details {
+  margin-top: 18px;
+  border-top: 1px solid #2a3d59;
+  padding-top: 12px;
+}
+
+.lookup-details p {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+
+.lookup-details span {
+  color: #a4b1c5;
+  font-size: 12px;
+}
+
+.lookup-details a {
+  color: #8bbaff;
+}
+
+@media (max-width: 640px) {
+  .stats-lookup {
+    padding: 20px;
+    margin-bottom: 55px;
+  }
+}

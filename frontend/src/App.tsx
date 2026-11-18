@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import LinkAnalytics from './components/LinkAnalytics'
 import './App.css'
+import StatsLookup from './components/StatsLookup'
 
 type ShortenResponse = {
   short: string
@@ -198,6 +199,9 @@ function App() {
 
         </div>
       </section>
+
+      {/* Public statistics lookup */}
+      <StatsLookup />
 
       {/* Footer */}
       <footer className="site-footer">
