@@ -1,113 +1,142 @@
+# ==========================================
 # Operating system
+# ==========================================
 .DS_Store
 Thumbs.db
 *~
 
+# ==========================================
 # IDEs and editors
+# ==========================================
 .vscode/
 .idea/
 *.swp
 *.swo
 
+# ==========================================
 # Environment variables and secrets
+# ==========================================
 .env
 .env.*
 !.env.example
 !.env.*.example
+
 *.pem
 *.key
 *.p12
 *.pfx
+
 secrets/
 credentials.json
 
-# Python
+# ==========================================
+# Python / FastAPI
+# ==========================================
 __pycache__/
 *.py[cod]
 *.egg-info/
 .eggs/
+
 build/
 dist/
+
 .venv/
 venv/
+
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+
 .coverage
 .coverage.*
 htmlcov/
 
-# Go
+# ==========================================
+# Go services
+# ==========================================
 *.test
 *.prof
 coverage.out
 vendor/
 
+# ==========================================
 # Terraform
+# ==========================================
 **/.terraform/*
+
 *.tfstate
 *.tfstate.*
+
 *.tfplan
 *.tfplan.*
+.plan
+tfplan
+tfplan.*
+
 crash.log
 crash.*.log
+
 override.tf
 override.tf.json
 *_override.tf
 *_override.tf.json
+
 *.tfvars
 *.tfvars.json
+
 !*.tfvars.example
 !*.auto.tfvars.example
+
 .terraform.tfvars.lock.info
 
-# Terraform plan outputs
-.plan
-tfplan
-tfplan.*
-*.tfplan
+# IMPORTANT:
+# Track .terraform.lock.hcl
+# It pins Terraform provider versions.
 
+# ==========================================
 # AWS local credentials
+# ==========================================
 .aws/
 .aws-sam/
 
-# Docker and local development
+# ==========================================
+# Docker / LocalStack
+# ==========================================
 docker-compose.override.yml
 compose.override.yml
+
 localstack-data/
 
+# ==========================================
+# React / Vite frontend
+# ==========================================
+node_modules/
+dist-ssr/
+
+.vite/
+.eslintcache
+
+coverage/
+
+# ==========================================
 # Logs and temporary files
+# ==========================================
 *.log
+
 tmp/
 temp/
 .cache/
+
 *.out
 
+# ==========================================
 # Local database files
+# ==========================================
 *.db
 *.sqlite
 *.sqlite3
 
+# ==========================================
 # Documentation scratch files
+# ==========================================
 docs/drafts/
-
-# Frontend dependencies
-frontend/node_modules/
-
-# Frontend build output
-frontend/dist/
-
-# Frontend local environment files
-frontend/.env
-frontend/.env.local
-frontend/.env.*.local
-
-# Frontend tooling caches
-frontend/.vite/
-frontend/.eslintcache
-# Frontend tooling caches
-frontend/node_modules/
-frontend/dist/
-frontend/.vite/
-frontend/.eslintcache
-frontend/coverage/
