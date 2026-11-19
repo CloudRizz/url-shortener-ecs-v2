@@ -1,322 +1,120 @@
-# Shrnk — Complete Teardown & Redeployment Guide
+# Infrastructure Teardown Guide
 
-## Overview
+This guide explains how to remove the AWS infrastructure deployed by the URL Shortener ECS project using GitHub Actions, the provided teardown scripts, or Terraform CLI.
 
-Shrnk is a fully disposable AWS ECS Fargate project.
+> **Warning:** Destroying infrastructure is irreversible and may permanently delete application data. Review the Terraform destroy plan before proceeding.
 
-The goal is to support the following lifecycle:
+## Prerequisites
 
-Bootstrap → Deploy → Test → Destroy → Redeploy
+- AWS CLI configured with appropriate permissions
+- Terraform installed
+- Access to the repository's GitHub Actions workflows
+- Existing Terraform state accessible
 
-All project-specific AWS resources should be removed after testing
-to avoid ongoing infrastructure charges.
+## Option 1 — GitHub Actions
 
-AWS Account: 241533134898
-Region: eu-west-2
+The recommended approach for destroying application infrastructure is the GitHub Actions Terraform destroy workflow.
 
-IMPORTANT: Never delete the shared twrz.co.uk Route 53 hosted zone.
+1. Open the repository on GitHub.
+2. Navigate to **Actions**.
+3. Select the **Terraform Destroy** workflow.
+4. Click **Run workflow** and select the appropriate branch.
+5. Review the generated Terraform destruction plan.
+6. Approve the destruction through the configured GitHub environment.
+7. Confirm that the workflow completes successfully.
 
----
+The workflow uses GitHub OIDC authentication, avoiding long-lived AWS access keys.
 
-## 1. Infrastructure Architecture
+**Note:** This workflow destroys application infrastructure only. Bootstrap infrastructure must be removed separately.
 
-### Application Infrastructure
+## Option 2 — Local Teardown Scripts
 
-Terraform directory:
+To destroy both application and bootstrap infrastructure, run the complete teardown script from the repository root:
 
-infra/terraform/environments/dev
+```bash
+bash scripts/complete-teardown.sh
+```
 
-Resources include:
+The script coordinates application infrastructure destruction, bootstrap teardown and a final resource audit.
 
-- ECS Fargate cluster and three application services
-- Python FastAPI URL shortener
-- Go SQS click-processing worker
-- Go analytics API
-- Application Load Balancer
-- AWS WAF
-- RDS PostgreSQL
-- ElastiCache Redis
-- Amazon SQS and dead-letter queue
-- ECR container repositories
-- VPC, subnets, security groups and endpoints
-- React frontend hosted using S3 and CloudFront
-- Route 53 application DNS records
-- ACM certificates
-- CloudWatch logging and monitoring
+To destroy only bootstrap resources after application infrastructure has been removed:
 
-Terraform state is stored remotely in S3.
+```bash
+bash scripts/destroy-bootstrap.sh
+```
 
-### Bootstrap Infrastructure
+To check for remaining project resources:
 
-Terraform directory:
+```bash
+bash scripts/audit-shrnk-aws.sh
+```
 
-infra/terraform/bootstrap
+Review the scripts and their configuration before execution. Bootstrap teardown should only be performed after application infrastructure has been destroyed.
 
-Resources include:
+## Option 3 — Manual Terraform Teardown
 
-- Terraform remote state S3 bucket
-- GitHub Actions OIDC provider
-- GitHub deployment IAM role
-- GitHub infrastructure teardown IAM role
-- Supporting IAM policies
+### Destroy application infrastructure
 
-Bootstrap uses local Terraform state.
+Initialise Terraform:
 
-The bootstrap state bucket normally has:
+```bash
+terraform -chdir=infra/terraform/environments/dev init
+```
 
-    lifecycle {
-      prevent_destroy = true
-    }
+Review the resources scheduled for deletion:
 
-This protection must be retained in the committed configuration
-for future deployments.
+```bash
+terraform -chdir=infra/terraform/environments/dev plan -destroy
+```
 
----
+Destroy the infrastructure:
 
-## 2. Application Teardown — GitHub Actions
+```bash
+terraform -chdir=infra/terraform/environments/dev destroy
+```
 
-Workflow:
+Verify the application Terraform state is empty:
 
-.github/workflows/terraform-destroy.yml
+```bash
+terraform -chdir=infra/terraform/environments/dev state list
+```
 
-The workflow is manually triggered using workflow_dispatch.
+### Destroy bootstrap infrastructure
 
-Expected process:
+Bootstrap resources include the remote Terraform state backend and GitHub Actions IAM/OIDC configuration.
 
-1. Verify the AWS account and region.
-2. Initialise the remote Terraform backend.
-3. Generate a Terraform destruction plan.
-4. Review and approve destruction.
-5. Destroy frontend and backend infrastructure.
-6. Verify the application Terraform state is empty.
+After confirming the application infrastructure has been destroyed, run:
 
-The workflow must not run concurrently with application deployment.
+```bash
+bash scripts/destroy-bootstrap.sh
+```
 
-### Known Issue: Versioned Frontend S3 Bucket
+The bootstrap Terraform configuration protects the state bucket against accidental deletion. Follow the bootstrap script's safeguards and review its destruction plan before proceeding.
 
-During the November 2026 teardown, the GitHub Actions workflow
-failed with BucketNotEmpty.
+## Verify Teardown
 
-Terraform had destroyed almost all resources, but five object
-versions remained in the frontend S3 bucket.
+Run the AWS resource audit:
 
-Recovery:
+```bash
+bash scripts/audit-shrnk-aws.sh
+```
 
-1. Identify the exact frontend bucket.
-2. List object versions and delete markers.
-3. Delete remaining versions and markers.
-4. Rerun Terraform destruction.
-5. Verify Terraform state is empty.
+Review any remaining resources. AWS services may retain snapshots, logs, registered task definitions or historical resource references after the main infrastructure has been destroyed.
 
-A future workflow must handle versioned S3 objects automatically.
+Check AWS Billing or Cost Explorer for any remaining charges.
 
-NOTE: force_destroy=true must be effective in Terraform state before
-destruction. Merely changing configuration immediately before a
-destroy plan may not update the stored resource attribute.
+## Teardown Script Reference
 
----
+| Script | Purpose |
+|---|---|
+| `scripts/complete-teardown.sh` | Coordinates full application and bootstrap teardown |
+| `scripts/destroy-bootstrap.sh` | Removes bootstrap Terraform infrastructure |
+| `scripts/audit-shrnk-aws.sh` | Checks for remaining project resources |
 
-## 3. Bootstrap Teardown — Local
+## Redeployment
 
-Bootstrap must be destroyed only after application teardown
-is confirmed successful.
+The infrastructure can be recreated using the Terraform configurations and deployment workflows included in this repository.
 
-The bootstrap state bucket contains the remote application state.
+Deploy the bootstrap resources first, followed by the application infrastructure and application services.
 
-Never delete this bucket while the application is still managed
-through it.
-
-Bootstrap teardown process:
-
-1. Confirm the correct AWS account.
-2. Verify application Terraform state is empty.
-3. Back up local bootstrap Terraform state securely.
-4. Temporarily remove prevent_destroy protection.
-5. Enable force_destroy for the disposable state bucket.
-6. Generate and review the bootstrap destroy plan.
-7. Apply the reviewed plan.
-8. Verify that the remote state S3 bucket no longer exists.
-9. Restore normal bootstrap protection in the source code.
-
-The normal Git configuration must preserve prevent_destroy=true.
-
----
-
-## 4. Complete Teardown
-
-Script:
-
-    scripts/complete-teardown.sh
-
-This orchestrates:
-
-Application Terraform destroy
-        |
-        v
-Application state verification
-        |
-        v
-Bootstrap Terraform teardown
-        |
-        v
-Final AWS resource audit
-
-Run locally:
-
-    bash scripts/complete-teardown.sh
-
-The script requires explicit confirmation before destruction.
-
-Do not run the complete script if application or bootstrap
-resources must be preserved.
-
----
-
-## 5. Final AWS Resource Audit
-
-Audit script:
-
-    scripts/audit-shrnk-aws.sh
-
-Execute:
-
-    bash scripts/audit-shrnk-aws.sh
-
-Verify relevant AWS services, including:
-
-- ECS clusters, services and task definitions
-- ECR repositories
-- EC2 networking and VPC endpoints
-- RDS instances and snapshots
-- ElastiCache
-- Load balancers
-- S3 buckets
-- CloudFront
-- SQS
-- AWS WAF
-- Secrets Manager
-- IAM roles and OIDC providers
-- CloudWatch
-- ACM certificates
-- Route 53 application records
-
-Note: AWS Resource Groups Tagging API may return
-historical ARNs for deleted resources.
-
-Always verify findings against the relevant live AWS APIs.
-
-Inactive ECS task definitions may remain registered without
-incurring independent compute charges.
-
-The audit does not guarantee zero AWS charges.
-
-Check AWS Billing and Cost Explorer for delayed charges,
-retained storage and any unrelated resources.
-
----
-
-## 6. Redeploy Shrnk From Scratch
-
-### Phase 1 — Bootstrap
-
-Verify AWS credentials:
-
-    aws sts get-caller-identity
-
-Restore the protected bootstrap bucket configuration.
-
-Initialise bootstrap:
-
-    terraform -chdir=infra/terraform/bootstrap init
-
-Review and deploy:
-
-    terraform -chdir=infra/terraform/bootstrap plan
-    terraform -chdir=infra/terraform/bootstrap apply
-
-This creates the S3 Terraform state bucket and GitHub OIDC roles.
-
-### Phase 2 — Application Infrastructure
-
-Initialise the remote backend:
-
-    terraform -chdir=infra/terraform/environments/dev init -reconfigure
-
-Review infrastructure:
-
-    terraform -chdir=infra/terraform/environments/dev plan
-
-Deploy infrastructure:
-
-    terraform -chdir=infra/terraform/environments/dev apply
-
-### Phase 3 — Deploy Application
-
-Use GitHub Actions:
-
-- ECS backend deployment workflow
-- React frontend deployment workflow
-
-Verify GitHub OIDC authentication and required environment settings.
-
-### Phase 4 — End-to-End Verification
-
-Confirm:
-
-- ECS services healthy
-- FastAPI health endpoint responds
-- URL shortening works
-- Short links redirect with HTTP 307
-- SQS worker processes click events
-- PostgreSQL records analytics
-- Go analytics API responds with authenticated requests
-- React interface displays URL statistics
-- HTTPS and application DNS function correctly
-
-Fresh deployments have an empty PostgreSQL database
-and newly generated secrets.
-
----
-
-## 7. Teardown Results — 19 November 2026
-
-Application Terraform teardown:
-
-- Initial GitHub Actions attempt failed on versioned S3 objects.
-- Remaining versions were removed manually.
-- Terraform destroy then completed successfully.
-- Application Terraform state was confirmed empty.
-
-Bootstrap teardown:
-
-- 14 resources destroyed.
-- GitHub OIDC and project IAM roles deleted.
-- Remote Terraform state bucket deleted.
-- S3 HeadBucket returned 404.
-
-Final AWS audit:
-
-- Direct service checks found no matching running infrastructure.
-- AWS Tagging API returned historical project ARNs.
-- ECS cluster was INACTIVE with zero running tasks.
-- Twelve ACTIVE task-definition revisions were identified
-  for separate deregistration.
-
-AWS billing verification remains a separate check.
-
----
-
-## 8. Security & Operational Considerations
-
-- No long-lived AWS keys are stored in GitHub Actions.
-- Infrastructure deployment and destruction use OIDC.
-- Bootstrap should be destroyed locally using authorised AWS credentials.
-- Never commit Terraform state files or saved plans.
-- Never expose Secrets Manager values.
-- Never delete shared Route 53 hosted zones.
-- Review Terraform destroy plans before applying.
-- Keep the bootstrap state bucket protected during normal operation.
-- Preserve the GitHub repository, screenshots and documentation.
-
-The project is designed to be recreated through infrastructure
-as code rather than maintained as permanently running infrastructure.
+Refer to [README.md](README.md) for project architecture and deployment instructions.
