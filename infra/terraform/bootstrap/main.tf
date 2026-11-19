@@ -4,13 +4,10 @@ resource "aws_s3_bucket" "terraform_state" {
   # checkov:skip=CKV_AWS_144:Cross-region replication is deferred for the development state bucket.
   # checkov:skip=CKV_AWS_18:Dedicated S3 server access logging is not configured for this development state bucket.
   # checkov:skip=CKV2_AWS_62:S3 event notifications are not required for the development state bucket.
-  bucket = "url-shortener-ecs-v2-tfstate-241533134898"
+  bucket        = "url-shortener-ecs-v2-tfstate-241533134898"
+  force_destroy = true
 
   # Prevent accidental destruction of the Terraform state bucket
-  lifecycle {
-    prevent_destroy = true
-  }
-
   tags = {
     Name = "url-shortener-ecs-v2-terraform-state"
   }
@@ -19,6 +16,10 @@ resource "aws_s3_bucket" "terraform_state" {
 # Enable versioning to support recovery of previous state versions
 resource "aws_s3_bucket_versioning" "terraform_state" {
   bucket = aws_s3_bucket.terraform_state.id
+
+lifecycle {
+  prevent_destroy = true
+}
 
   versioning_configuration {
     status = "Enabled"
