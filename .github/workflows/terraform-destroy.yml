@@ -79,6 +79,7 @@ jobs:
           set -euo pipefail
           test "$(aws sts get-caller-identity --query Account --output text)" = "$AWS_ACCOUNT"
           terraform init -input=false
+          bash "$GITHUB_WORKSPACE/scripts/empty-frontend-s3.sh" destroy.tfplan
           terraform apply -input=false destroy.tfplan
       - name: Verify no managed application resources remain
         working-directory: ${{ env.TF_DIR }}
