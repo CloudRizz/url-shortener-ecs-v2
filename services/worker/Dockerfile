@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # Use Go 1.25 to compile the worker application
-FROM golang:1.27.3-bookworm AS builder
+FROM golang:1.27.4-bookworm AS builder
 
 # Set the working directory for the build
 WORKDIR /build
