@@ -1,92 +1,169 @@
-# Operating system
+
+# ------------------------------------------------------------
+# Operating System & Editors
+# ------------------------------------------------------------
 .DS_Store
 Thumbs.db
-*~
-
-# IDEs and editors
-.vscode/
 .idea/
+.vscode/*
+!.vscode/extensions.json
 *.swp
 *.swo
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
 
-# Environment variables and secrets
+
+# ------------------------------------------------------------
+# Environment Variables & Local Secrets
+# ------------------------------------------------------------
 .env
 .env.*
+**/.env
+**/.env.*
 !.env.example
-!.env.*.example
+!**/.env.example
+
 *.pem
 *.key
 *.p12
 *.pfx
-secrets/
 credentials.json
 
-# Python
+
+# ------------------------------------------------------------
+# Python / FastAPI
+# ------------------------------------------------------------
 __pycache__/
 *.py[cod]
-*.egg-info/
-.eggs/
-build/
-dist/
+*$py.class
+
 .venv/
 venv/
+env/
+
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 .coverage
 .coverage.*
 htmlcov/
+*.egg-info/
+build/
 
+
+# ------------------------------------------------------------
+# Node.js / React / Vite
+# ------------------------------------------------------------
+node_modules/
+dist/
+dist-ssr/
+coverage/
+
+*.tsbuildinfo
+
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+*.local
+
+
+# ------------------------------------------------------------
 # Go
+# ------------------------------------------------------------
 *.test
 *.prof
 coverage.out
-vendor/
+coverage.txt
 
+# Local compiled application binaries
+/bin/
+
+
+# ------------------------------------------------------------
 # Terraform
-**/.terraform/*
+# ------------------------------------------------------------
+
+# Local provider and module downloads
+**/.terraform/
+
+# Terraform state files and backups
 *.tfstate
 *.tfstate.*
 *.tfplan
-*.tfplan.*
+*.tfstate.backup
+
+# Terraform plan output
+tfplan
+*.tfplan.json
+
+# Crash logs
 crash.log
 crash.*.log
+
+# Variable files may contain credentials
+*.tfvars
+*.tfvars.json
+
+# Allow safe example variable files
+!*.tfvars.example
+!*.tfvars.json.example
+
+# Override files are machine/environment-specific
 override.tf
 override.tf.json
 *_override.tf
 *_override.tf.json
-*.tfvars
-*.tfvars.json
-!*.tfvars.example
-!*.auto.tfvars.example
-.terraform.tfvars.lock.info
 
-# Terraform plan outputs
-.plan
-tfplan
-tfplan.*
-*.tfplan
+# Ignore generated lock files within reusable modules
+infra/terraform/modules/**/.terraform.lock.hcl
 
-# AWS local credentials
-.aws/
-.aws-sam/
+# Keep root-module provider lock files under version control
+!infra/terraform/environments/dev/.terraform.lock.hcl
+!infra/terraform/bootstrap/.terraform.lock.hcl
 
-# Docker and local development
-docker-compose.override.yml
-compose.override.yml
-localstack-data/
 
-# Logs and temporary files
+# ------------------------------------------------------------
+# Logs & Temporary Files
+# ------------------------------------------------------------
+logs/
 *.log
+*.tmp
+*.temp
+*.bak
+*.orig
+*.swp
+
+
+# ------------------------------------------------------------
+# Local Testing / Generated Files
+# ------------------------------------------------------------
+.cache/
 tmp/
 temp/
-.cache/
-*.out
 
-# Local database files
-*.db
+# Local Docker Compose overrides
+docker-compose.override.yml
+compose.override.yml
+
+# Local SQLite databases, if used for testing
 *.sqlite
 *.sqlite3
+*.db
 
-# Documentation scratch files
-docs/drafts/
+
+# ------------------------------------------------------------
+# AWS / Infrastructure Credentials
+# ------------------------------------------------------------
+.aws/
+aws_credentials
+terraform.tfstate.d/
+
+# Terraform-generated sensitive output files
+*state-backup*.json
+*terraform-output*.json

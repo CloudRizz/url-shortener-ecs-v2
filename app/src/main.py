@@ -19,11 +19,19 @@ from .cache import get_cached_url, cache_url, invalidate_cached_url
 app = FastAPI()
 
 
+# ------------------------------------------------------------
+# Health Check
+# ------------------------------------------------------------
+
 # Health endpoint used to verify API availability and database configuration
 @app.get("/healthz")
 def health():
     return {"status": "ok", "ts": int(time.time()), "db": get_backend_type()}
 
+
+# ------------------------------------------------------------
+# Short URL Creation
+# ------------------------------------------------------------
 
 # Create a shortened URL and persist its mapping in the database
 @app.post("/shorten")
@@ -48,13 +56,17 @@ async def shorten(req: Request):
     # Use BASE_URL when configured to construct an absolute short URL
     base_url = os.environ.get("BASE_URL", "")
 
-    # Return the short code and its original destination
+    # Return the short code, original URL and public short URL
     return {
         "short": short,
         "url": url,
-        "short_url": f"{base_url}/{short}" if base_url else short,
+        "short_url": f"{base_url.rstrip('/')}/s/{short}" if base_url else short,
     }
 
+
+# ------------------------------------------------------------
+# Link Statistics
+# ------------------------------------------------------------
 
 # Retrieve URL details and the current database click counter
 @app.get("/stats/{short_id}")
@@ -74,10 +86,15 @@ def stats(short_id: str):
     }
 
 
-# Resolve a short URL using Redis cache-aside with database fallback
-@app.get("/{short_id}")
+# ------------------------------------------------------------
+# Clean Short URL Redirection
+# ------------------------------------------------------------
+
+# Resolve short URLs using the /s/ prefix.
+# CloudFront forwards /s/{short_id} requests to FastAPI.
+@app.get("/s/{short_id}")
 def resolve(short_id: str, request: Request):
-    # Check Redis first to avoid unnecessary database URL lookups
+    # Check Redis first to avoid unnecessary database lookups
     url = get_cached_url(short_id)
 
     # Fall back to the database when Redis misses or is unavailable
@@ -85,7 +102,7 @@ def resolve(short_id: str, request: Request):
         # Retrieve the authoritative URL mapping from the database
         item = get_mapping(short_id)
 
-        # Return HTTP 404 if no matching URL exists
+        # Return HTTP 404 if the short code does not exist
         if not item:
             raise HTTPException(404, "not found")
 
@@ -95,7 +112,7 @@ def resolve(short_id: str, request: Request):
         # Cache the destination URL with the configured expiry time
         cache_url(short_id, url)
 
-    # Increment the database click counter on every successful redirect
+    # Increment the click counter for each successful redirect
     increment_clicks(short_id)
 
     # Publish click metadata to SQS for asynchronous analytics processing
@@ -106,5 +123,5 @@ def resolve(short_id: str, request: Request):
         referer=request.headers.get("referer", ""),
     )
 
-    # Return HTTP 307 to redirect the client to the destination URL
+    # Return HTTP 307 to redirect the visitor to the destination URL
     return RedirectResponse(url)

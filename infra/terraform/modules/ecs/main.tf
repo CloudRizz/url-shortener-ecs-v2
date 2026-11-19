@@ -199,6 +199,10 @@ resource "aws_ecs_task_definition" "api" {
         {
           name  = "REDIS_URL"
           value = var.redis_url
+        },
+        {
+          name  = "BASE_URL"
+          value = var.api_base_url
         }
       ]
 
