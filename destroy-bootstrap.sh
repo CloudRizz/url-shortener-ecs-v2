@@ -2,7 +2,7 @@
 set -uo pipefail
 ACCOUNT=241533134898
 REGION=eu-west-2
-PREFIX='url-shortener-ecs-v2\|urlsv2-dev\|shrnk'
+PREFIX='url-shortener-ecs-v2|urlsv2-dev|shrnk'
 if [[ "$(aws sts get-caller-identity --query Account --output text)" != "$ACCOUNT" ]]; then
   echo 'ERROR: wrong AWS account'; exit 1
 fi
