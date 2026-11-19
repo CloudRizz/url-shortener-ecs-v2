@@ -17,9 +17,9 @@ resource "aws_s3_bucket" "terraform_state" {
 resource "aws_s3_bucket_versioning" "terraform_state" {
   bucket = aws_s3_bucket.terraform_state.id
 
-lifecycle {
-  prevent_destroy = true
-}
+  lifecycle {
+    prevent_destroy = true
+  }
 
   versioning_configuration {
     status = "Enabled"
