@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 # Import database operations for storing, retrieving and tracking URLs
-from .db import put_mapping, get_mapping, get_backend_type, increment_clicks
+from .db import put_mapping, get_mapping, get_backend_type, increment_clicks, get_hourly_stats
 
 # Import SQS event publishing for asynchronous click analytics
 from .events import publish_click_event
@@ -83,6 +83,11 @@ def stats(short_id: str):
         "short": short_id,
         "url": item["url"],
         "clicks": item.get("clicks", 0),
+        "created_at": (
+            item["created_at"].isoformat()
+            if item.get("created_at") else None
+        ),
+        "hourly": get_hourly_stats(short_id),
     }
 
 

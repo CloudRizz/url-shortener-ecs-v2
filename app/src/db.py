@@ -57,6 +57,7 @@ def _init_dynamodb():
 def _init_postgres():
     import psycopg2
     from psycopg2.extras import RealDictCursor
+    from datetime import timezone
 
     conn = psycopg2.connect(os.environ["DATABASE_URL"])
     conn.autocommit = True
@@ -73,14 +74,45 @@ def _init_postgres():
 
     def get(short_id: str):
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            cur.execute("SELECT id, url, clicks FROM urls WHERE id = %s", (short_id,))
+            cur.execute("SELECT id, url, clicks, created_at FROM urls WHERE id = %s", (short_id,))
             return cur.fetchone()
 
     def incr(short_id: str):
         with conn.cursor() as cur:
             cur.execute("UPDATE urls SET clicks = clicks + 1 WHERE id = %s", (short_id,))
 
-    return {"put": put, "get": get, "incr": incr, "type": "postgres"}
+    def hourly(short_id: str):
+        # Read the hourly aggregates maintained by the Go SQS worker.
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                """
+                SELECT hour, clicks
+                FROM click_stats_hourly
+                WHERE short_code = %s
+                  AND hour >= NOW() - INTERVAL '24 hours'
+                ORDER BY hour ASC
+                """,
+                (short_id,),
+            )
+            return [
+                {
+                    "hour": (
+                        row["hour"].replace(tzinfo=timezone.utc).isoformat()
+                        if row["hour"].tzinfo is None
+                        else row["hour"].isoformat()
+                    ),
+                    "clicks": row["clicks"],
+                }
+                for row in cur.fetchall()
+            ]
+
+    return {
+        "put": put,
+        "get": get,
+        "incr": incr,
+        "hourly": hourly,
+        "type": "postgres",
+    }
 
 
 def put_mapping(short_id: str, url: str):
@@ -97,3 +129,11 @@ def increment_clicks(short_id: str):
 
 def get_backend_type() -> str:
     return _get_backend()["type"]
+
+
+
+def get_hourly_stats(short_id: str):
+    backend = _get_backend()
+    if backend["type"] != "postgres":
+        return []
+    return backend["hourly"](short_id)

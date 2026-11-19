@@ -618,3 +618,78 @@
     font-size: 11px;
   }
 }
+/* Per-link hourly analytics */
+.analytics-extra {
+  margin: 1.5rem 0;
+}
+
+.analytics-extra > p {
+  margin-bottom: 1rem;
+  opacity: 0.75;
+}
+
+.hourly-analytics {
+  padding: 1.25rem;
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  border-radius: 14px;
+}
+
+.hourly-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.hourly-heading h3 {
+  margin: 0 0 0.4rem;
+}
+
+.hourly-heading p {
+  margin: 0;
+  opacity: 0.65;
+  font-size: 0.85rem;
+}
+
+.hourly-bars {
+  height: 150px;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.hourly-column {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+}
+
+.hourly-bar {
+  display: block;
+  width: 100%;
+  border-radius: 4px 4px 0 0;
+  background: #7c6cff;
+  transition: height 0.2s ease;
+}
+
+.hourly-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.75rem;
+  font-size: 0.75rem;
+  opacity: 0.65;
+}
+
+@media (max-width: 600px) {
+  .hourly-heading {
+    flex-direction: column;
+  }
+
+  .hourly-bars {
+    height: 110px;
+    gap: 2px;
+  }
+}

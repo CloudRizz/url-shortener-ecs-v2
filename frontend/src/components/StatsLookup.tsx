@@ -4,6 +4,8 @@ type LinkStats = {
   short: string
   url: string
   clicks: number
+  created_at?: string | null
+  hourly?: Array<{ hour: string; clicks: number }>
 }
 
 function extractShortCode(input: string): string {
@@ -44,6 +46,74 @@ function extractShortCode(input: string): string {
   } catch {
     return ''
   }
+}
+
+function HourlyChart({
+  hourly = [],
+}: {
+  hourly?: Array<{ hour: string; clicks: number }>
+}) {
+  // Generate 24 hourly UTC buckets, including hours with zero clicks.
+  const now = new Date()
+  now.setUTCMinutes(0, 0, 0)
+
+  const buckets = Array.from({ length: 24 }, (_, index) => {
+    const date = new Date(now.getTime() - (23 - index) * 3600000)
+    const key = date.toISOString().slice(0, 13)
+
+    return {
+      label: date.toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'UTC',
+      }),
+      clicks: hourly
+        .filter((item) => new Date(item.hour).toISOString().slice(0, 13) === key)
+        .reduce((total, item) => total + item.clicks, 0),
+    }
+  })
+
+  const maximum = Math.max(1, ...buckets.map((item) => item.clicks))
+  const total = buckets.reduce((sum, item) => sum + item.clicks, 0)
+
+  return (
+    <div className="hourly-analytics">
+      <div className="hourly-heading">
+        <div>
+          <h3>Hourly click activity</h3>
+          <p>Last 24 hourly buckets · UTC</p>
+        </div>
+        <strong>{total.toLocaleString()} clicks</strong>
+      </div>
+
+      <div
+        className="hourly-bars"
+        role="img"
+        aria-label={`Hourly click activity: ${total} clicks across the displayed 24 hourly buckets`}
+      >
+        {buckets.map((item, index) => (
+          <div
+            className="hourly-column"
+            key={index}
+            title={`${item.label} UTC: ${item.clicks} clicks`}
+          >
+            <span
+              className="hourly-bar"
+              style={{
+                height: `${item.clicks === 0 ? 3 : Math.max(8, item.clicks / maximum * 100)}%`,
+              }}
+            />
+          </div>
+        ))}
+      </div>
+
+      <div className="hourly-axis">
+        <span>{buckets[0].label}</span>
+        <span>UTC</span>
+        <span>{buckets[23].label}</span>
+      </div>
+    </div>
+  )
 }
 
 export default function StatsLookup() {
@@ -140,6 +210,15 @@ export default function StatsLookup() {
           <div className="lookup-metric">
             <span className="result-label">TOTAL CLICKS</span>
             <strong>{stats.clicks.toLocaleString()}</strong>
+          </div>
+
+          <div className="analytics-extra">
+            {stats.created_at && (
+              <p>
+                Created: {new Date(stats.created_at).toLocaleString()}
+              </p>
+            )}
+            <HourlyChart hourly={stats.hourly} />
           </div>
 
           <div className="lookup-details">
