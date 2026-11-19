@@ -19,6 +19,9 @@ resource "aws_s3_bucket" "frontend" {
 
   bucket_prefix = "${var.name_prefix}-frontend-"
 
+  # Allow Terraform to empty this disposable development bucket.
+  force_destroy = true
+
   tags = {
     Name = "${var.name_prefix}-frontend"
   }

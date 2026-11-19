@@ -1,0 +1,88 @@
+name: Terraform - Destroy Shrnk Dev Application
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type destroy-dev to remove frontend AND backend (including RDS data)'
+        required: true
+        type: string
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: shrnk-dev-infrastructure
+  cancel-in-progress: false
+env:
+  AWS_REGION: eu-west-2
+  AWS_ACCOUNT: '241533134898'
+  TF_DIR: infra/terraform/environments/dev
+  TF_IN_AUTOMATION: 'true'
+  DESTROY_ROLE: arn:aws:iam::241533134898:role/url-shortener-ecs-v2-dev-github-destroy
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'destroy-dev'
+    runs-on: ubuntu-latest
+    environment: dev-destroy-plan
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.16.1'
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.DESTROY_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Verify AWS identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(aws sts get-caller-identity --query Account --output text)" = "$AWS_ACCOUNT"
+          test "$AWS_REGION" = 'eu-west-2'
+      - name: Generate destroy plan
+        working-directory: ${{ env.TF_DIR }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          terraform init -input=false
+          terraform validate
+          terraform plan -destroy -input=false -out=destroy.tfplan
+          terraform show -no-color destroy.tfplan | tail -n 30
+      # Terraform plan artifacts contain sensitive data. GitHub repository access
+      # and workflow artifacts MUST be restricted.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shrnk-destroy-plan
+          path: ${{ env.TF_DIR }}/destroy.tfplan
+          retention-days: 1
+          if-no-files-found: error
+  apply:
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: dev-destroy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.16.1'
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.DESTROY_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: shrnk-destroy-plan
+          path: ${{ env.TF_DIR }}
+      - name: Verify identity and apply reviewed plan
+        working-directory: ${{ env.TF_DIR }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(aws sts get-caller-identity --query Account --output text)" = "$AWS_ACCOUNT"
+          terraform init -input=false
+          terraform apply -input=false destroy.tfplan
+      - name: Verify no managed application resources remain
+        working-directory: ${{ env.TF_DIR }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          terraform state pull | python3 -c 'import sys,json; s=json.load(sys.stdin); managed=[r for r in s.get("resources",[]) if r.get("mode")=="managed"]; print("Remaining managed Terraform resources:",len(managed)); sys.exit(bool(managed))'
