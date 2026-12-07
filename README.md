@@ -1,6 +1,6 @@
 <div align="center">
 
-# Shrnk — AWS ECS URL Shortener & Analytics Platform
+# Shrnk - AWS ECS URL Shortener & Analytics Platform
 
 **A production-style, multi-service URL shortener engineered on AWS with Terraform, ECS Fargate, secure CI/CD and observable failure recovery.**
 
